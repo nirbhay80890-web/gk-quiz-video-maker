@@ -19,6 +19,7 @@ export type RenderRequest = {
   questions: QuizQuestionInput[];
   readOptions: boolean;
   speakQuestionNumber: boolean;
+  bgMusicEnabled: boolean;
   voicePresets: VoicePresets;
 };
 

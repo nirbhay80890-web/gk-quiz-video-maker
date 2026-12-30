@@ -42,26 +42,27 @@ const CONFETTI_COLORS = [
 
 function getBannerFontSize(text: string): number {
   const len = text.trim().length;
-  if (len <= 20) return 42;
-  if (len <= 32) return 36;
-  if (len <= 44) return 32;
-  return 28;
+  if (len <= 19) return 48;
+  if (len <= 28) return 42;
+  if (len <= 40) return 36;
+  return 32;
 }
 
 function getCardBodyFontSize(text: string): number {
   const len = text.trim().length;
-  if (len <= 55) return 52;
-  if (len <= 95) return 44;
-  if (len <= 145) return 38;
-  return 34;
+  if (len <= 40) return 60;
+  if (len <= 68) return 54;
+  if (len <= 105) return 48;
+  if (len <= 155) return 42;
+  return 36;
 }
 
 function getTitleHookFontSize(text: string): number {
   const len = text.trim().length;
-  if (len <= 24) return 70;
-  if (len <= 38) return 60;
-  if (len <= 55) return 52;
-  return 44;
+  if (len <= 24) return 74;
+  if (len <= 38) return 64;
+  if (len <= 55) return 54;
+  return 46;
 }
 
 const DefaultSafarLogo: React.FC<{size: number}> = ({size}) => (
@@ -469,6 +470,68 @@ const ConfettiBurst: React.FC<{elapsedFrames: number}> = ({elapsedFrames}) => {
   );
 };
 
+const CenteredBrandLogo: React.FC<{
+  brandName: string;
+  brandLogoSrc: string;
+  size?: number;
+}> = ({brandName, brandLogoSrc, size = 196}) => {
+  const frame = useCurrentFrame();
+  const {fps} = useVideoConfig();
+  const zoom = spring({
+    frame,
+    fps,
+    config: {damping: 12, stiffness: 125, mass: 0.9},
+  });
+  const isCustomLogo =
+    Boolean(brandLogoSrc) && brandLogoSrc !== DEFAULT_BRAND_LOGO_STATIC;
+
+  return (
+    <div
+      style={{
+        display: "flex",
+        flexDirection: "column",
+        alignItems: "center",
+        gap: 18,
+        transform: `scale(${interpolate(zoom, [0, 1], [0.42, 1])})`,
+        opacity: interpolate(zoom, [0, 1], [0, 1]),
+      }}
+    >
+      <div
+        style={{
+          width: size,
+          height: size,
+          borderRadius: "50%",
+          overflow: "hidden",
+          boxShadow:
+            "0 24px 60px rgba(0, 0, 0, 0.62), 0 0 46px rgba(251, 191, 36, 0.36)",
+          border: "6px solid rgba(251, 191, 36, 0.85)",
+          background: "#0f172a",
+        }}
+      >
+        {isCustomLogo ? (
+          <Img
+            src={brandLogoSrc}
+            style={{width: "100%", height: "100%", objectFit: "cover"}}
+          />
+        ) : (
+          <DefaultSafarLogo size={size - 12} />
+        )}
+      </div>
+      <div
+        style={{
+          fontSize: 42,
+          fontWeight: 800,
+          color: "#fef3c7",
+          textShadow: "0 6px 24px rgba(0, 0, 0, 0.65)",
+          letterSpacing: "0.02em",
+        }}
+      >
+        {brandName}
+      </div>
+    </div>
+  );
+};
+
 const IntroOrTitleScene: React.FC<{
   titleText: string;
   section: PreparedCardSection | null;
@@ -480,7 +543,7 @@ const IntroOrTitleScene: React.FC<{
   const {fps, durationInFrames} = useVideoConfig();
 
   const titleSpring = spring({
-    frame,
+    frame: Math.max(0, frame - 4),
     fps,
     config: {damping: 12, stiffness: 145},
   });
@@ -507,97 +570,86 @@ const IntroOrTitleScene: React.FC<{
         paddingBottom: VERTICAL_LAYOUT.paddingBottom,
         display: "flex",
         flexDirection: "column",
-        justifyContent: "space-between",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 36,
         opacity: exitOpacity,
       }}
     >
       {!isPreview && section?.audio.src ? <Audio src={section.audio.src} /> : null}
 
-      <BrandHeader brandName={brandName} brandLogoSrc={brandLogoSrc} />
+      <CenteredBrandLogo brandName={brandName} brandLogoSrc={brandLogoSrc} size={204} />
 
-      <div
-        style={{
-          flex: 1,
-          display: "flex",
-          flexDirection: "column",
-          alignItems: "center",
-          justifyContent: "center",
-          gap: 34,
-        }}
-      >
-        {titleText.trim() ? (
+      {titleText.trim() ? (
+        <div
+          style={{
+            width: "100%",
+            textAlign: "center",
+            transform: `scale(${interpolate(titleSpring, [0, 1], [0.8, 1])}) translateY(${interpolate(
+              titleSpring,
+              [0, 1],
+              [26, 0],
+            )}px)`,
+            opacity: interpolate(titleSpring, [0, 1], [0, 1]),
+          }}
+        >
           <div
             style={{
-              width: "100%",
-              textAlign: "center",
-              transform: `scale(${interpolate(titleSpring, [0, 1], [0.76, 1])}) translateY(${interpolate(
-                titleSpring,
-                [0, 1],
-                [30, 0],
-              )}px)`,
-              opacity: interpolate(titleSpring, [0, 1], [0, 1]),
+              display: "inline-block",
+              background: "linear-gradient(135deg, #f59e0b 0%, #ef4444 100%)",
+              color: "#FFFFFF",
+              padding: "12px 32px",
+              borderRadius: 999,
+              fontSize: 32,
+              fontWeight: 800,
+              marginBottom: 18,
+              boxShadow: "0 10px 28px rgba(245, 158, 11, 0.42)",
             }}
           >
-            <div
-              style={{
-                display: "inline-block",
-                background: "linear-gradient(135deg, #f59e0b 0%, #ef4444 100%)",
-                color: "#FFFFFF",
-                padding: "10px 28px",
-                borderRadius: 999,
-                fontSize: 30,
-                fontWeight: 800,
-                marginBottom: 20,
-                boxShadow: "0 10px 28px rgba(245, 158, 11, 0.4)",
-              }}
-            >
-              GK CHALLENGE
-            </div>
-            <div
-              style={{
-                fontSize: getTitleHookFontSize(titleText),
-                lineHeight: 1.28,
-                fontWeight: 800,
-                color: "#fef08a",
-                textShadow: "0 8px 30px rgba(0, 0, 0, 0.65)",
-                wordBreak: "break-word",
-              }}
-            >
-              {titleText}
-            </div>
+            GK CHALLENGE
           </div>
-        ) : null}
-
-        {section ? (
           <div
             style={{
-              width: "100%",
-              background:
-                "linear-gradient(160deg, rgba(255,255,255,0.97) 0%, rgba(241,245,249,0.94) 100%)",
-              color: "#0f172a",
-              borderRadius: 32,
-              padding: "36px 34px",
-              border: "5px solid rgba(251, 191, 36, 0.85)",
-              boxShadow: "0 24px 60px rgba(0, 0, 0, 0.48)",
+              fontSize: getTitleHookFontSize(titleText),
+              lineHeight: 1.24,
+              fontWeight: 800,
+              color: "#fef08a",
+              textShadow: "0 8px 30px rgba(0, 0, 0, 0.65)",
+              wordBreak: "break-word",
             }}
           >
-            <WordSyncedText
-              text={section.text}
-              words={section.audio.words}
-              relativeSec={relativeSec}
-              isSpeechActive={isIntroSpeaking}
-              fontSize={getCardBodyFontSize(section.text)}
-              lineHeight={1.38}
-              textAlign="center"
-              baseColor="#0f172a"
-              highlightBg="#fbbf24"
-              highlightColor="#111827"
-            />
+            {titleText}
           </div>
-        ) : null}
-      </div>
+        </div>
+      ) : null}
 
-      <div style={{height: 20}} />
+      {section ? (
+        <div
+          style={{
+            width: "100%",
+            background:
+              "linear-gradient(160deg, rgba(255,255,255,0.98) 0%, rgba(241,245,249,0.95) 100%)",
+            color: "#0f172a",
+            borderRadius: 34,
+            padding: "40px 36px",
+            border: "5px solid rgba(251, 191, 36, 0.88)",
+            boxShadow: "0 24px 60px rgba(0, 0, 0, 0.5)",
+          }}
+        >
+          <WordSyncedText
+            text={section.text}
+            words={section.audio.words}
+            relativeSec={relativeSec}
+            isSpeechActive={isIntroSpeaking}
+            fontSize={getCardBodyFontSize(section.text)}
+            lineHeight={1.34}
+            textAlign="center"
+            baseColor="#0f172a"
+            highlightBg="#fbbf24"
+            highlightColor="#111827"
+          />
+        </div>
+      ) : null}
     </AbsoluteFill>
   );
 };
@@ -610,7 +662,7 @@ const OutroScene: React.FC<{
 }> = ({section, brandName, brandLogoSrc, isPreview}) => {
   const frame = useCurrentFrame();
   const {fps} = useVideoConfig();
-  const appear = spring({frame, fps, config: {damping: 14, stiffness: 130}});
+  const appear = spring({frame: Math.max(0, frame - 4), fps, config: {damping: 14, stiffness: 130}});
   const relativeSec = frame / fps;
   const isSpeaking = relativeSec >= 0 && relativeSec <= section.audio.durationSec + 0.15;
 
@@ -625,67 +677,58 @@ const OutroScene: React.FC<{
         paddingBottom: VERTICAL_LAYOUT.paddingBottom,
         display: "flex",
         flexDirection: "column",
-        justifyContent: "space-between",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 36,
       }}
     >
       {!isPreview && section.audio.src ? <Audio src={section.audio.src} /> : null}
 
-      <BrandHeader brandName={brandName} brandLogoSrc={brandLogoSrc} />
+      <CenteredBrandLogo brandName={brandName} brandLogoSrc={brandLogoSrc} size={204} />
 
       <div
         style={{
-          flex: 1,
-          display: "flex",
-          flexDirection: "column",
-          alignItems: "center",
-          justifyContent: "center",
-          gap: 30,
+          background: "linear-gradient(135deg, #34d399 0%, #059669 100%)",
+          color: "#FFFFFF",
+          padding: "16px 44px",
+          borderRadius: 999,
+          fontSize: 44,
+          fontWeight: 800,
+          boxShadow: "0 12px 30px rgba(16, 185, 129, 0.46)",
           opacity: interpolate(appear, [0, 1], [0, 1]),
-          transform: `translateY(${interpolate(appear, [0, 1], [36, 0])}px)`,
+          transform: `scale(${interpolate(appear, [0, 1], [0.8, 1])})`,
         }}
       >
-        <div
-          style={{
-            background: "linear-gradient(135deg, #34d399 0%, #059669 100%)",
-            color: "#FFFFFF",
-            padding: "14px 38px",
-            borderRadius: 999,
-            fontSize: 38,
-            fontWeight: 800,
-            boxShadow: "0 12px 30px rgba(16, 185, 129, 0.42)",
-          }}
-        >
-          धन्यवाद!
-        </div>
-
-        <div
-          style={{
-            width: "100%",
-            background:
-              "linear-gradient(160deg, rgba(255,255,255,0.97) 0%, rgba(241,245,249,0.94) 100%)",
-            color: "#0f172a",
-            borderRadius: 34,
-            padding: "46px 38px",
-            border: "5px solid rgba(52, 211, 153, 0.85)",
-            boxShadow: "0 24px 60px rgba(0, 0, 0, 0.48)",
-          }}
-        >
-          <WordSyncedText
-            text={section.text}
-            words={section.audio.words}
-            relativeSec={relativeSec}
-            isSpeechActive={isSpeaking}
-            fontSize={getCardBodyFontSize(section.text)}
-            lineHeight={1.4}
-            textAlign="center"
-            baseColor="#0f172a"
-            highlightBg="#34d399"
-            highlightColor="#064e3b"
-          />
-        </div>
+        धन्यवाद!
       </div>
 
-      <div style={{height: 20}} />
+      <div
+        style={{
+          width: "100%",
+          background:
+            "linear-gradient(160deg, rgba(255,255,255,0.98) 0%, rgba(241,245,249,0.95) 100%)",
+          color: "#0f172a",
+          borderRadius: 34,
+          padding: "44px 38px",
+          border: "5px solid rgba(52, 211, 153, 0.88)",
+          boxShadow: "0 24px 60px rgba(0, 0, 0, 0.5)",
+          opacity: interpolate(appear, [0, 1], [0, 1]),
+          transform: `translateY(${interpolate(appear, [0, 1], [28, 0])}px)`,
+        }}
+      >
+        <WordSyncedText
+          text={section.text}
+          words={section.audio.words}
+          relativeSec={relativeSec}
+          isSpeechActive={isSpeaking}
+          fontSize={getCardBodyFontSize(section.text)}
+          lineHeight={1.36}
+          textAlign="center"
+          baseColor="#0f172a"
+          highlightBg="#34d399"
+          highlightColor="#064e3b"
+        />
+      </div>
     </AbsoluteFill>
   );
 };
@@ -987,14 +1030,13 @@ const QuestionScene: React.FC<{
               config: {damping: 14, stiffness: 170},
             });
             const hasAppeared = frame >= slideStartFrame;
+            // Subtle crisp slide-in on reveal, staying visibly positioned from Frame 0 so all 4 option slots always show!
             const slideX = hasAppeared
-              ? interpolate(slideSpring, [0, 1], [idx % 2 === 0 ? -90 : 90, 0])
-              : idx % 2 === 0
-                ? -90
-                : 90;
-            const appearOpacity = hasAppeared
-              ? interpolate(slideSpring, [0, 1], [0, 1])
+              ? interpolate(slideSpring, [0, 1], [idx % 2 === 0 ? -42 : 42, 0])
               : 0;
+            const appearOpacity = hasAppeared
+              ? interpolate(slideSpring, [0, 1], [0.46, 1])
+              : 0.36;
 
             const scale = isReadingNow
               ? 1.032
@@ -1006,13 +1048,17 @@ const QuestionScene: React.FC<{
               ? "linear-gradient(135deg, #059669 0%, #10b981 100%)"
               : isReadingNow
                 ? "linear-gradient(135deg, rgba(251, 191, 36, 0.36) 0%, rgba(245, 158, 11, 0.24) 100%)"
-                : "rgba(15, 23, 42, 0.84)";
+                : hasAppeared
+                  ? "rgba(15, 23, 42, 0.84)"
+                  : "rgba(15, 23, 42, 0.42)";
 
             const borderColor = showAsCorrect
               ? "#a7f3d0"
               : isReadingNow
                 ? "#fbbf24"
-                : "rgba(148, 163, 184, 0.44)";
+                : hasAppeared
+                  ? "rgba(148, 163, 184, 0.44)"
+                  : "rgba(148, 163, 184, 0.28)";
 
             const badgeBg = showAsCorrect
               ? "#ffffff"
@@ -1187,6 +1233,50 @@ const QuestionScene: React.FC<{
   );
 };
 
+type FrameRange = {start: number; end: number};
+
+function buildSpeechRanges(
+  intro: PreparedCardSection | null,
+  outro: PreparedCardSection | null,
+  questions: PreparedQuestion[],
+  readOptions: boolean,
+): FrameRange[] {
+  const ranges: FrameRange[] = [];
+
+  if (intro && intro.audio.src) {
+    ranges.push({start: intro.startFrame, end: intro.startFrame + intro.durationFrames});
+  }
+
+  for (const q of questions) {
+    const base = q.totalStartFrame;
+    if (q.qNumDurationFrames > 0 && q.qNumAudio.src) {
+      ranges.push({start: base + q.qNumStartFrame, end: base + q.qNumStartFrame + q.qNumDurationFrames});
+    }
+    if (q.questionAudio.src) {
+      ranges.push({start: base + q.questionStartFrame, end: base + q.questionStartFrame + q.questionDurationFrames});
+    }
+    if (readOptions) {
+      for (let i = 0; i < 4; i++) {
+        if (q.optionAudios[i]?.src) {
+          ranges.push({
+            start: base + q.optionStartFrames[i],
+            end: base + q.optionStartFrames[i] + q.optionDurationFrames[i],
+          });
+        }
+      }
+    }
+    if (q.answerAudio.src) {
+      ranges.push({start: base + q.answerStartFrame, end: base + q.answerStartFrame + q.answerDurationFrames});
+    }
+  }
+
+  if (outro && outro.audio.src) {
+    ranges.push({start: outro.startFrame, end: outro.startFrame + outro.durationFrames});
+  }
+
+  return ranges;
+}
+
 export const QuizVideo: React.FC<QuizVideoProps> = ({
   titleText,
   brandName,
@@ -1196,6 +1286,9 @@ export const QuizVideo: React.FC<QuizVideoProps> = ({
   outro,
   questions,
   readOptions,
+  bgMusicEnabled = true,
+  bgMusicFile = "music/quiz-bg.wav",
+  totalDurationFrames,
   tickSoundFile,
   dingSoundFile,
   isPreview = false,
@@ -1213,6 +1306,43 @@ export const QuizVideo: React.FC<QuizVideoProps> = ({
     };
   }, [isPreview]);
 
+  const speechRanges = useMemo(
+    () => buildSpeechRanges(intro, outro, questions, readOptions),
+    [intro, outro, questions, readOptions],
+  );
+
+  // Automatic gentle speech ducking: music stays very soft (~0.06) during voice,
+  // gently breathes up (~0.13) during countdown/gaps, fades cleanly in/out.
+  const getBgMusicVolume = (frame: number): number => {
+    const fadeIn = interpolate(frame, [0, 15], [0, 1], {
+      extrapolateLeft: "clamp",
+      extrapolateRight: "clamp",
+    });
+    const fadeOut = interpolate(
+      frame,
+      [Math.max(0, totalDurationFrames - 22), Math.max(1, totalDurationFrames)],
+      [1, 0],
+      {extrapolateLeft: "clamp", extrapolateRight: "clamp"},
+    );
+
+    let duckFactor = 0; // 0 = no speech, 1 = speaking
+    const ramp = 6;
+    for (const r of speechRanges) {
+      if (frame >= r.start && frame <= r.end) {
+        duckFactor = 1;
+        break;
+      }
+      if (frame >= r.start - ramp && frame < r.start) {
+        duckFactor = Math.max(duckFactor, (frame - (r.start - ramp)) / ramp);
+      } else if (frame > r.end && frame <= r.end + ramp) {
+        duckFactor = Math.max(duckFactor, 1 - (frame - r.end) / ramp);
+      }
+    }
+
+    const baseVol = interpolate(duckFactor, [0, 1], [0.13, 0.055]);
+    return baseVol * fadeIn * fadeOut;
+  };
+
   if (!fontsReady) {
     return (
       <AbsoluteFill
@@ -1226,6 +1356,10 @@ export const QuizVideo: React.FC<QuizVideoProps> = ({
   return (
     <AbsoluteFill style={{overflow: "hidden"}}>
       <AnimatedBackground />
+
+      {!isPreview && bgMusicEnabled && bgMusicFile ? (
+        <Audio src={staticFile(bgMusicFile)} loop volume={getBgMusicVolume} />
+      ) : null}
 
       {intro ? (
         <Sequence

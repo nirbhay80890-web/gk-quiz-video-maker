@@ -330,6 +330,7 @@ ipcMain.handle(
       questions: input.questions,
       readOptions: input.readOptions ?? true,
       speakQuestionNumber: input.speakQuestionNumber ?? false,
+      bgMusicEnabled: input.bgMusicEnabled ?? true,
       voicePresets: input.voicePresets,
       onUpdate: sendRenderUpdate,
       cancelSignal,

@@ -5,7 +5,7 @@ import {
   DEFAULT_BRAND_NAME,
   DEFAULT_VIDEO_TITLE,
 } from "./layout";
-import type {QuizVideoProps} from "./types";
+import {DEFAULT_BG_MUSIC_STATIC, type QuizVideoProps} from "./types";
 
 const FPS = 30;
 const WIDTH = 1080;
@@ -18,6 +18,9 @@ const defaultProps: QuizVideoProps = {
   width: WIDTH,
   height: HEIGHT,
   readOptions: true,
+  speakQuestionNumber: false,
+  bgMusicEnabled: true,
+  bgMusicFile: DEFAULT_BG_MUSIC_STATIC,
   totalDurationFrames: 420,
   tickSoundFile: "sfx/tick.wav",
   dingSoundFile: "sfx/ding.wav",

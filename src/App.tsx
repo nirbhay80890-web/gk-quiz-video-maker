@@ -8,6 +8,7 @@ import {
 } from "../remotion/layout";
 import {
   DEFAULT_VOICE_PRESETS,
+  VOICE_PRESETS_SCHEMA_VERSION,
   type PartProsody,
   type QuizVideoProps,
   type VoicePresets,
@@ -43,12 +44,15 @@ type PartMeta = {
 };
 
 const VOICE_PARTS: PartMeta[] = [
-  {key: "intro", label: "Intro (जोश)", hint: "+28% / +8Hz"},
-  {key: "question", label: "सवाल (जिज्ञासा)", hint: "+22% / +4Hz"},
-  {key: "options", label: "Options (साफ़ व तेज़)", hint: "+25% / 0Hz"},
-  {key: "answer", label: "सही जवाब (Excitement)", hint: "+20% / +10Hz / +10%"},
-  {key: "outro", label: "Outro (Friendly)", hint: "+18% / +4Hz"},
+  {key: "intro", label: "Intro (जोश)", hint: "+38% / +8Hz"},
+  {key: "question", label: "सवाल (जिज्ञासा)", hint: "+34% / +4Hz"},
+  {key: "options", label: "Options (साफ़ व तेज़)", hint: "+36% / 0Hz"},
+  {key: "answer", label: "सही जवाब (Excitement)", hint: "+32% / +10Hz / +10%"},
+  {key: "outro", label: "Outro (Friendly)", hint: "+30% / +4Hz"},
 ];
+
+const VOICE_PRESETS_STORAGE_KEY = "gkquiz.voicePresets";
+const VOICE_PRESETS_VERSION_KEY = "gkquiz.voicePresetsVersion";
 
 function cloneDefaultPresets(): VoicePresets {
   return {
@@ -58,6 +62,30 @@ function cloneDefaultPresets(): VoicePresets {
     answer: {...DEFAULT_VOICE_PRESETS.answer},
     outro: {...DEFAULT_VOICE_PRESETS.outro},
   };
+}
+
+function loadVoicePresetsWithMigration(): VoicePresets {
+  try {
+    const savedVersion = window.localStorage.getItem(VOICE_PRESETS_VERSION_KEY);
+    if (savedVersion !== VOICE_PRESETS_SCHEMA_VERSION) {
+      // Ensure updated v0.3.2 default speeds override any older saved speeds
+      window.localStorage.removeItem(VOICE_PRESETS_STORAGE_KEY);
+      window.localStorage.setItem(VOICE_PRESETS_VERSION_KEY, VOICE_PRESETS_SCHEMA_VERSION);
+      return cloneDefaultPresets();
+    }
+    const raw = window.localStorage.getItem(VOICE_PRESETS_STORAGE_KEY);
+    if (!raw) return cloneDefaultPresets();
+    const parsed = JSON.parse(raw) as Partial<VoicePresets>;
+    return {
+      intro: {...DEFAULT_VOICE_PRESETS.intro, ...parsed.intro},
+      question: {...DEFAULT_VOICE_PRESETS.question, ...parsed.question},
+      options: {...DEFAULT_VOICE_PRESETS.options, ...parsed.options},
+      answer: {...DEFAULT_VOICE_PRESETS.answer, ...parsed.answer},
+      outro: {...DEFAULT_VOICE_PRESETS.outro, ...parsed.outro},
+    };
+  } catch {
+    return cloneDefaultPresets();
+  }
 }
 
 export const App: React.FC = () => {
@@ -70,10 +98,13 @@ export const App: React.FC = () => {
   const [csvText, setCsvText] = useState(DEFAULT_RIVERS_CSV);
   const [outroText, setOutroText] = useState(DEFAULT_OUTRO_TEXT);
 
-  const [voicePresets, setVoicePresets] = useState<VoicePresets>(cloneDefaultPresets);
+  const [voicePresets, setVoicePresets] = useState<VoicePresets>(
+    loadVoicePresetsWithMigration,
+  );
   const [showVoiceSliders, setShowVoiceSliders] = useState(true);
   const [readOptions, setReadOptions] = useState(true);
   const [speakQuestionNumber, setSpeakQuestionNumber] = useState(false);
+  const [bgMusicEnabled, setBgMusicEnabled] = useState(true);
   const [fileNotice, setFileNotice] = useState<string | null>(null);
 
   const [isRendering, setIsRendering] = useState(false);
@@ -119,6 +150,7 @@ export const App: React.FC = () => {
       questions: safeQuestions,
       readOptions,
       speakQuestionNumber,
+      bgMusicEnabled,
       voicePresets,
     });
   }, [
@@ -130,6 +162,7 @@ export const App: React.FC = () => {
     parsed.questions,
     readOptions,
     speakQuestionNumber,
+    bgMusicEnabled,
     voicePresets,
   ]);
 
@@ -154,13 +187,22 @@ export const App: React.FC = () => {
     field: keyof PartProsody,
     value: number,
   ) => {
-    setVoicePresets((prev) => ({
-      ...prev,
-      [part]: {
-        ...prev[part],
-        [field]: value,
-      },
-    }));
+    setVoicePresets((prev) => {
+      const next = {
+        ...prev,
+        [part]: {
+          ...prev[part],
+          [field]: value,
+        },
+      };
+      try {
+        window.localStorage.setItem(VOICE_PRESETS_VERSION_KEY, VOICE_PRESETS_SCHEMA_VERSION);
+        window.localStorage.setItem(VOICE_PRESETS_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
   };
 
   const seekPreviewToFrame = (frame: number) => {
@@ -244,6 +286,7 @@ export const App: React.FC = () => {
         questions: parsed.questions,
         readOptions,
         speakQuestionNumber,
+        bgMusicEnabled,
         voicePresets,
       });
 
@@ -282,7 +325,7 @@ export const App: React.FC = () => {
               GK Quiz Video Maker
             </h1>
             <span className="rounded-full bg-amber-500/20 border border-amber-400/40 px-2.5 py-0.5 text-xs font-bold text-amber-300">
-              हिस्सा 1 · v0.3.1
+              भाग 1 · v0.3.2
             </span>
           </div>
           <p className="text-xs text-slate-400 mt-0.5">
@@ -519,11 +562,43 @@ export const App: React.FC = () => {
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => setVoicePresets(cloneDefaultPresets())}
+                  onClick={() => {
+                    const fresh = cloneDefaultPresets();
+                    setVoicePresets(fresh);
+                    try {
+                      window.localStorage.setItem(
+                        VOICE_PRESETS_VERSION_KEY,
+                        VOICE_PRESETS_SCHEMA_VERSION,
+                      );
+                      window.localStorage.removeItem(VOICE_PRESETS_STORAGE_KEY);
+                    } catch {
+                      // ignore
+                    }
+                  }}
                   className="text-[11px] rounded-md bg-slate-800 hover:bg-slate-700 px-2.5 py-1 text-slate-300 cursor-pointer"
                 >
                   Default वापस करें
                 </button>
+                <div className="flex items-center gap-2 bg-slate-950/70 border border-slate-800 rounded-lg px-2.5 py-1">
+                  <span className="text-[11px] font-bold text-slate-200">
+                    Music (हल्का)
+                  </span>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={bgMusicEnabled}
+                    onClick={() => setBgMusicEnabled((v) => !v)}
+                    className={`relative w-10 h-5 rounded-full cursor-pointer ${
+                      bgMusicEnabled ? "bg-emerald-500" : "bg-slate-700"
+                    }`}
+                  >
+                    <span
+                      className={`block w-3.5 h-3.5 rounded-full bg-white absolute top-[3px] ${
+                        bgMusicEnabled ? "left-[22px]" : "left-[3px]"
+                      }`}
+                    />
+                  </button>
+                </div>
                 <div className="flex items-center gap-2 bg-slate-950/70 border border-slate-800 rounded-lg px-2.5 py-1">
                   <span className="text-[11px] font-bold text-slate-200">
                     &quot;प्रश्न 1&quot; बोलें
@@ -593,7 +668,7 @@ export const App: React.FC = () => {
                         <input
                           type="range"
                           min={-15}
-                          max={45}
+                          max={60}
                           step={1}
                           value={p.rate}
                           onChange={(e) =>

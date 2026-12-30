@@ -45,7 +45,7 @@ export async function runIntegrationRenderTest(
   }
 
   try {
-    logLine(`[integration-render] starting v0.3.1 5-question Rivers test output=${outputPath}`);
+    logLine(`[integration-render] starting v0.3.2 5-question Rivers test output=${outputPath}`);
     const result = await renderVideo({
       isPackaged: app.isPackaged,
       outputPath,
@@ -58,6 +58,7 @@ export async function runIntegrationRenderTest(
       questions: SAMPLE_5Q_RIVERS,
       readOptions: true,
       speakQuestionNumber: false,
+      bgMusicEnabled: true,
       voicePresets: DEFAULT_VOICE_PRESETS,
       allowSilentFallback: true,
       onUpdate: (update) => {

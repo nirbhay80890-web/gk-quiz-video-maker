@@ -10,7 +10,7 @@ export const SAMPLE_5Q_RIVERS: QuizQuestionInput[] = [
   {
     id: "q2",
     question: "किस नदी को दक्षिण गंगा कहा जाता है?",
-    options: ["कृष्णा", "कावेरी", "गोदावरी", "महानदी"],
+    options: ["कृष्णा", "तुंगभद्रा", "गोदावरी", "महानदी"],
     answer: "C",
   },
   {

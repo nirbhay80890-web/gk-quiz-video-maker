@@ -5,6 +5,7 @@ import {
   checkQuestionFitOnVertical,
 } from "../remotion/layout";
 import {
+  DEFAULT_BG_MUSIC_STATIC,
   type OptionLetter,
   type QuizQuestionInput,
   type QuizVideoProps,
@@ -13,14 +14,14 @@ import {
 } from "../remotion/types";
 
 export const DEFAULT_INTRO_TEXT =
-  "नमस्कार दोस्तों! Safar e Success में आपका स्वागत है। आज भारत की नदियों पर 5 सवाल हैं। देखते हैं आप कितने सही करते हैं!";
+  "नदियों के 5 सवाल, कितने बता पाओगे?";
 
 export const DEFAULT_OUTRO_TEXT =
-  "आपके 5 में से कितने सही हुए? Comment में ज़रूर बताइए। ऐसे और quiz के लिए Safar e Success को follow करें!";
+  "कितने सही हुए? Comment करें और Safar e Success को follow करें!";
 
 export const DEFAULT_RIVERS_CSV = `Question,A,B,C,D,Answer
 गंगा की सबसे लंबी सहायक नदी कौन सी है?,सोन,यमुना,घाघरा,गंडक,B
-किस नदी को दक्षिण गंगा कहा जाता है?,कृष्णा,कावेरी,गोदावरी,महानदी,C
+किस नदी को दक्षिण गंगा कहा जाता है?,कृष्णा,तुंगभद्रा,गोदावरी,महानदी,C
 इनमें से कौन सी नदी अरब सागर में गिरती है?,नर्मदा,गोदावरी,कृष्णा,कावेरी,A
 हीराकुंड बाँध किस नदी पर बना है?,दामोदर,सतलुज,नर्मदा,महानदी,D
 तिब्बत में ब्रह्मपुत्र नदी को किस नाम से जाना जाता है?,पद्मा,सांगपो,मेघना,जमुना,B`;
@@ -296,6 +297,7 @@ export function buildPreviewVideoProps({
   questions,
   readOptions,
   speakQuestionNumber = false,
+  bgMusicEnabled = true,
   voicePresets,
 }: {
   titleText?: string;
@@ -306,6 +308,7 @@ export function buildPreviewVideoProps({
   questions: QuizQuestionInput[];
   readOptions: boolean;
   speakQuestionNumber?: boolean;
+  bgMusicEnabled?: boolean;
   voicePresets: VoicePresets;
 }): QuizVideoProps {
   const FPS = 30;
@@ -458,6 +461,9 @@ export function buildPreviewVideoProps({
     width: WIDTH,
     height: HEIGHT,
     readOptions,
+    speakQuestionNumber,
+    bgMusicEnabled,
+    bgMusicFile: DEFAULT_BG_MUSIC_STATIC,
     totalDurationFrames: Math.max(1, cursor),
     tickSoundFile: "sfx/tick.wav",
     dingSoundFile: "sfx/ding.wav",

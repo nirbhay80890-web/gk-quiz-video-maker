@@ -10,6 +10,7 @@ import {
   DEFAULT_VIDEO_TITLE,
 } from "../remotion/layout";
 import {
+  DEFAULT_BG_MUSIC_STATIC,
   DEFAULT_VOICE_PRESETS,
   type AudioClipTiming,
   type OptionLetter,
@@ -139,6 +140,7 @@ export async function prepareQuizVideoJob({
   projectRoot,
   readOptions = true,
   speakQuestionNumber = false,
+  bgMusicEnabled = true,
   voice = DEFAULT_HINDI_VOICE,
   voicePresets = DEFAULT_VOICE_PRESETS,
   allowSilentFallback = false,
@@ -155,6 +157,7 @@ export async function prepareQuizVideoJob({
   projectRoot: string;
   readOptions?: boolean;
   speakQuestionNumber?: boolean;
+  bgMusicEnabled?: boolean;
   voice?: string;
   voicePresets?: VoicePresets;
   allowSilentFallback?: boolean;
@@ -446,6 +449,9 @@ export async function prepareQuizVideoJob({
       width: WIDTH,
       height: HEIGHT,
       readOptions,
+      speakQuestionNumber,
+      bgMusicEnabled,
+      bgMusicFile: DEFAULT_BG_MUSIC_STATIC,
       totalDurationFrames: Math.max(1, globalCursorFrames),
       tickSoundFile: "sfx/tick.wav",
       dingSoundFile: "sfx/ding.wav",

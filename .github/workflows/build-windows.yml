@@ -103,13 +103,13 @@ jobs:
           $ffmpeg = (Resolve-Path "out\GKQuizVideoMaker-win32-x64\resources\app.asar.unpacked\node_modules\@remotion\compositor-win32-x64-msvc\ffmpeg.exe").Path
           & $ffmpeg -hide_banner -i $outVideo -vn -af "loudnorm=I=-14:TP=-1.2:LRA=11:print_format=json" -f null - 2>&1 | Select-String -Pattern "input_i|input_tp|input_lra"
 
-          Copy-Item $outVideo "sample-5q-rivers-v0.3.1.mp4"
+          Copy-Item $outVideo "sample-5q-rivers-v0.3.2.mp4"
 
       - name: Upload integration test video artifact
         uses: actions/upload-artifact@v4
         with:
-          name: sample-5q-rivers-v0.3.1
-          path: sample-5q-rivers-v0.3.1.mp4
+          name: sample-5q-rivers-v0.3.2
+          path: sample-5q-rivers-v0.3.2.mp4
           retention-days: 14
 
       - name: Locate Setup.exe installer
@@ -132,7 +132,7 @@ jobs:
           if ("${{ github.ref }}" -like "refs/tags/*") {
             $tag = "${{ github.ref_name }}"
           } else {
-            $tag = "part-1-v0.3.1"
+            $tag = "part-1-v0.3.2"
           }
           Write-Host "Release tag: $tag"
           "tag=$tag" >> $env:GITHUB_OUTPUT
@@ -141,19 +141,19 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.release_tag.outputs.tag }}
-          name: "GK Quiz Video Maker — हिस्सा 1 सुधार (${{ steps.release_tag.outputs.tag }})"
+          name: "GK Quiz Video Maker — भाग 1 (${{ steps.release_tag.outputs.tag }})"
           body: |
-            Windows x64 installer **v0.3.1** + **5-question sample MP4** (`sample-5q-rivers-v0.3.1.mp4`) using your exact intro, outro, and 5 river questions.
+            Windows x64 installer **v0.3.2** + **5-question sample MP4** (`sample-5q-rivers-v0.3.2.mp4`).
 
             - Installer size: ${{ steps.installer.outputs.size_mb }} MB
-            - Full balanced vertical space above bottom 20% safe zone (no dead gap)
-            - >= 64px bold question text (auto-fit for long questions), taller 132px option boxes (54–58px text)
-            - Bigger 236px circular countdown timer right below Option D
-            - "प्रश्न 1" speech OFF by default (ON/OFF toggle in app), question box never blank
-            - Two-pass **-14 LUFS** normalization verified on Windows x64 CI
+            - Faster default speeds: Intro `+38%`, Question `+34%`, Options `+36%`, Answer `+32%`, Outro `+30%` (with versioned default migration)
+            - Short Intro & Outro + big centered **Safar e Success** logo with zoom-in animation
+            - Bigger Intro/Outro/Answer fonts, all 4 option placeholders visible from Frame 0, smooth slide & confetti reveal
+            - Original royalty-free ambient quiz background music (ON/OFF toggle, gentle automatic speech ducking so voice stays clear)
+            - Q2 option updated to **तुंगभद्रा**; two-pass **-14.0 LUFS** verified on Windows x64 CI
           draft: false
           prerelease: true
           make_latest: "true"
           files: |
             ${{ steps.installer.outputs.path }}
-            sample-5q-rivers-v0.3.1.mp4
+            sample-5q-rivers-v0.3.2.mp4

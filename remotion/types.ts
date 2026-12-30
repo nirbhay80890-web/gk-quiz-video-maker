@@ -20,7 +20,7 @@ export type AudioClipTiming = {
 };
 
 export type PartProsody = {
-  rate: number; // percentage, e.g. 22 => "+22%"
+  rate: number; // percentage, e.g. 34 => "+34%"
   pitch: number; // Hz, e.g. 4 => "+4Hz"
   volume: number; // percentage, e.g. 10 => "+10%"
 };
@@ -33,13 +33,17 @@ export type VoicePresets = {
   outro: PartProsody;
 };
 
+export const VOICE_PRESETS_SCHEMA_VERSION = "0.3.2";
+
 export const DEFAULT_VOICE_PRESETS: VoicePresets = {
-  intro: {rate: 28, pitch: 8, volume: 0},
-  question: {rate: 22, pitch: 4, volume: 0},
-  options: {rate: 25, pitch: 0, volume: 0},
-  answer: {rate: 20, pitch: 10, volume: 10},
-  outro: {rate: 18, pitch: 4, volume: 0},
+  intro: {rate: 38, pitch: 8, volume: 0},
+  question: {rate: 34, pitch: 4, volume: 0},
+  options: {rate: 36, pitch: 0, volume: 0},
+  answer: {rate: 32, pitch: 10, volume: 10},
+  outro: {rate: 30, pitch: 4, volume: 0},
 };
+
+export const DEFAULT_BG_MUSIC_STATIC = "music/quiz-bg.wav";
 
 export type PreparedCardSection = {
   text: string;
@@ -87,6 +91,8 @@ export type QuizVideoProps = {
   height: number;
   readOptions: boolean;
   speakQuestionNumber?: boolean;
+  bgMusicEnabled?: boolean;
+  bgMusicFile?: string;
   totalDurationFrames: number;
   tickSoundFile: string;
   dingSoundFile: string;
