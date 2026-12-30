@@ -1,4 +1,4 @@
-import type {QuizQuestionInput, VoicePresets} from "../remotion/types";
+import type {QuizQuestionInput, TemplateId, VoicePresets} from "../remotion/types";
 
 export const RENDER_VIDEO_CHANNEL = "remotion-electron:render-video";
 export const RENDER_PROGRESS_CHANNEL = "remotion-electron:render-progress";
@@ -11,6 +11,7 @@ export const RENDER_CANCELLED_MESSAGE = "वीडियो बनाना र�
 
 export type RenderRequest = {
   outputPath: string;
+  templateId: TemplateId;
   titleText: string;
   brandName: string;
   brandLogoSrc: string;

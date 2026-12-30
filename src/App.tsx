@@ -6,11 +6,14 @@ import {
   DEFAULT_BRAND_NAME,
   DEFAULT_VIDEO_TITLE,
 } from "../remotion/layout";
+import {QUIZ_TEMPLATES} from "../remotion/templates";
 import {
+  DEFAULT_TEMPLATE_ID,
   DEFAULT_VOICE_PRESETS,
   VOICE_PRESETS_SCHEMA_VERSION,
   type PartProsody,
   type QuizVideoProps,
+  type TemplateId,
   type VoicePresets,
 } from "../remotion/types";
 import {
@@ -44,15 +47,28 @@ type PartMeta = {
 };
 
 const VOICE_PARTS: PartMeta[] = [
-  {key: "intro", label: "Intro (जोश)", hint: "+38% / +8Hz"},
-  {key: "question", label: "सवाल (जिज्ञासा)", hint: "+34% / +4Hz"},
-  {key: "options", label: "Options (साफ़ व तेज़)", hint: "+36% / 0Hz"},
-  {key: "answer", label: "सही जवाब (Excitement)", hint: "+32% / +10Hz / +10%"},
-  {key: "outro", label: "Outro (Friendly)", hint: "+30% / +4Hz"},
+  {key: "intro", label: "Intro (जोश)", hint: "+28% / +8Hz"},
+  {key: "question", label: "सवाल (जिज्ञासा)", hint: "+24% / +4Hz"},
+  {key: "options", label: "Options (साफ़ व तेज़)", hint: "+26% / 0Hz"},
+  {key: "answer", label: "सही जवाब (Excitement)", hint: "+22% / +10Hz / +10%"},
+  {key: "outro", label: "Outro (Friendly)", hint: "+20% / +4Hz"},
 ];
 
 const VOICE_PRESETS_STORAGE_KEY = "gkquiz.voicePresets";
 const VOICE_PRESETS_VERSION_KEY = "gkquiz.voicePresetsVersion";
+const TEMPLATE_STORAGE_KEY = "gkquiz.templateId";
+
+function loadSavedTemplateId(): TemplateId {
+  try {
+    const saved = window.localStorage.getItem(TEMPLATE_STORAGE_KEY);
+    if (saved && QUIZ_TEMPLATES.some((t) => t.id === saved)) {
+      return saved as TemplateId;
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return DEFAULT_TEMPLATE_ID;
+}
 
 function cloneDefaultPresets(): VoicePresets {
   return {
@@ -68,7 +84,7 @@ function loadVoicePresetsWithMigration(): VoicePresets {
   try {
     const savedVersion = window.localStorage.getItem(VOICE_PRESETS_VERSION_KEY);
     if (savedVersion !== VOICE_PRESETS_SCHEMA_VERSION) {
-      // Ensure updated v0.3.2 default speeds override any older saved speeds
+      // Ensure updated v0.4.0 default speeds (-10%) override any older saved speeds
       window.localStorage.removeItem(VOICE_PRESETS_STORAGE_KEY);
       window.localStorage.setItem(VOICE_PRESETS_VERSION_KEY, VOICE_PRESETS_SCHEMA_VERSION);
       return cloneDefaultPresets();
@@ -89,6 +105,7 @@ function loadVoicePresetsWithMigration(): VoicePresets {
 }
 
 export const App: React.FC = () => {
+  const [templateId, setTemplateId] = useState<TemplateId>(loadSavedTemplateId);
   const [titleText, setTitleText] = useState(DEFAULT_VIDEO_TITLE);
   const [brandName, setBrandName] = useState(DEFAULT_BRAND_NAME);
   const [brandLogoSrc, setBrandLogoSrc] = useState(DEFAULT_BRAND_LOGO_STATIC);
@@ -110,7 +127,7 @@ export const App: React.FC = () => {
   const [isRendering, setIsRendering] = useState(false);
   const [isCancelling, setIsCancelling] = useState(false);
   const [statusMessage, setStatusMessage] = useState(
-    "तैयार है! बाएँ तरफ़ form भरें, दाएँ animated preview देखें और Video बनाएँ।",
+    "तैयार है! बाएँ तरफ़ template व form भरें, दाएँ live preview देखें और Video बनाएँ।",
   );
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [outputPath, setOutputPath] = useState<string | null>(null);
@@ -120,6 +137,15 @@ export const App: React.FC = () => {
   const [progressPercent, setProgressPercent] = useState<number>(0);
 
   const playerRef = useRef<PlayerRef>(null);
+
+  const handleSelectTemplate = (id: TemplateId) => {
+    setTemplateId(id);
+    try {
+      window.localStorage.setItem(TEMPLATE_STORAGE_KEY, id);
+    } catch {
+      // ignore storage errors
+    }
+  };
 
   const parsed = useMemo(() => parseQuizInput(csvText), [csvText]);
 
@@ -142,6 +168,7 @@ export const App: React.FC = () => {
           ];
 
     return buildPreviewVideoProps({
+      templateId,
       titleText,
       brandName,
       brandLogoSrc,
@@ -154,6 +181,7 @@ export const App: React.FC = () => {
       voicePresets,
     });
   }, [
+    templateId,
     titleText,
     brandName,
     brandLogoSrc,
@@ -278,6 +306,7 @@ export const App: React.FC = () => {
     try {
       const result = await window.remotionElectron.renderVideo({
         outputPath: dialogResult.outputPath,
+        templateId,
         titleText,
         brandName,
         brandLogoSrc,
@@ -325,11 +354,11 @@ export const App: React.FC = () => {
               GK Quiz Video Maker
             </h1>
             <span className="rounded-full bg-amber-500/20 border border-amber-400/40 px-2.5 py-0.5 text-xs font-bold text-amber-300">
-              भाग 1 · v0.3.2
+              भाग 2 · v0.4.0
             </span>
           </div>
           <p className="text-xs text-slate-400 mt-0.5">
-            Word-by-word highlight, expressive Swara आवाज़, बड़ा timer, confetti और Safar e Success branding
+            8 अलग templates, live preview, word highlight, Swara आवाज़ (-10% speed) और Safar e Success branding
           </p>
         </div>
 
@@ -342,7 +371,7 @@ export const App: React.FC = () => {
           </span>
           <span
             className={`rounded-lg border px-2.5 py-1 font-semibold ${
-              estDurationSec <= 72
+              estDurationSec <= 78
                 ? "bg-emerald-950/60 border-emerald-600/40 text-emerald-300"
                 : "bg-amber-950/60 border-amber-500/40 text-amber-300"
             }`}
@@ -356,6 +385,73 @@ export const App: React.FC = () => {
       <main className="flex-1 min-h-0 flex overflow-hidden">
         {/* Left Form */}
         <div className="flex-1 min-w-0 overflow-y-auto px-6 py-4 flex flex-col gap-3.5">
+          {/* 8 Template Selector */}
+          <section className="rounded-2xl bg-slate-900 border border-slate-800 p-4 flex flex-col gap-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-bold text-amber-300">
+                0. Template चुनें (8 अलग design, layout, font और timer)
+              </span>
+              <span className="text-[11px] text-slate-400">
+                चुना गया: {QUIZ_TEMPLATES.find((t) => t.id === templateId)?.name}
+              </span>
+            </div>
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+              {QUIZ_TEMPLATES.map((tpl) => {
+                const selected = tpl.id === templateId;
+                return (
+                  <button
+                    key={tpl.id}
+                    type="button"
+                    onClick={() => handleSelectTemplate(tpl.id)}
+                    className={`group rounded-xl p-2 text-left border-2 cursor-pointer ${
+                      selected
+                        ? "border-amber-400 bg-slate-800 ring-2 ring-amber-400/35"
+                        : "border-slate-700 bg-slate-950/70 hover:border-slate-500"
+                    }`}
+                  >
+                    <div
+                      className="w-full h-14 rounded-lg mb-1.5 relative overflow-hidden flex flex-col justify-between p-1.5 border border-black/15"
+                      style={{background: tpl.swatchBg}}
+                    >
+                      <div className="flex items-center justify-between">
+                        <span
+                          className="inline-block px-1.5 py-0.5 rounded text-[9px] font-extrabold leading-none"
+                          style={{
+                            background: tpl.swatchAccent,
+                            color: tpl.isLightTheme ? "#ffffff" : "#0f172a",
+                          }}
+                        >
+                          {tpl.optionLayout === "grid-2x2" ? "2×2" : "LIST"}
+                        </span>
+                        {selected ? (
+                          <span className="text-[10px] font-extrabold px-1.5 py-0.5 rounded-full bg-amber-400 text-slate-950 leading-none">
+                            ✓
+                          </span>
+                        ) : null}
+                      </div>
+                      <div className="flex gap-1">
+                        <div
+                          className="h-1.5 flex-1 rounded-full opacity-90"
+                          style={{background: tpl.swatchText}}
+                        />
+                        <div
+                          className="h-1.5 w-4 rounded-full"
+                          style={{background: tpl.swatchAccent}}
+                        />
+                      </div>
+                    </div>
+                    <div className="text-xs font-extrabold text-white truncate">
+                      {tpl.name}
+                    </div>
+                    <div className="text-[10px] text-slate-300 truncate">
+                      {tpl.hindiTag}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+
           {/* Title & Branding */}
           <section className="rounded-2xl bg-slate-900 border border-slate-800 p-4 flex flex-col gap-3">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">

@@ -11,6 +11,7 @@ import {
 } from "../remotion/layout";
 import {
   DEFAULT_BG_MUSIC_STATIC,
+  DEFAULT_TEMPLATE_ID,
   DEFAULT_VOICE_PRESETS,
   type AudioClipTiming,
   type OptionLetter,
@@ -19,6 +20,7 @@ import {
   type PreparedQuestion,
   type QuizQuestionInput,
   type QuizVideoProps,
+  type TemplateId,
   type VoicePresets,
 } from "../remotion/types";
 import {
@@ -130,6 +132,7 @@ function startStaticAudioServer(dirPath: string): Promise<{
 }
 
 export async function prepareQuizVideoJob({
+  templateId = DEFAULT_TEMPLATE_ID,
   titleText = DEFAULT_VIDEO_TITLE,
   brandName = DEFAULT_BRAND_NAME,
   brandLogoSrc = DEFAULT_BRAND_LOGO_STATIC,
@@ -147,6 +150,7 @@ export async function prepareQuizVideoJob({
   onStatus,
   onProgress,
 }: {
+  templateId?: TemplateId;
   titleText?: string;
   brandName?: string;
   brandLogoSrc?: string;
@@ -448,6 +452,7 @@ export async function prepareQuizVideoJob({
       fps: FPS,
       width: WIDTH,
       height: HEIGHT,
+      templateId,
       readOptions,
       speakQuestionNumber,
       bgMusicEnabled,

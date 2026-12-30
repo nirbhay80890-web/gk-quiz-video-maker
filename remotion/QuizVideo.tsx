@@ -11,7 +11,7 @@ import {
   useCurrentFrame,
   useVideoConfig,
 } from "remotion";
-import {QUIZ_FONT_FAMILY, ensureQuizFontsLoaded} from "./fonts";
+import {ensureQuizFontsLoaded} from "./fonts";
 import {
   DEFAULT_BRAND_LOGO_STATIC,
   VERTICAL_LAYOUT,
@@ -19,26 +19,18 @@ import {
   getQuestionFontSize,
   getQuestionLineHeight,
 } from "./layout";
-import type {
-  OptionLetter,
-  PreparedCardSection,
-  PreparedQuestion,
-  QuizVideoProps,
-  WordTiming,
+import {getQuizTemplate, type QuizTemplate} from "./templates";
+import {TemplateBackground, TemplateTimer} from "./TemplateVisuals";
+import {
+  DEFAULT_TEMPLATE_ID,
+  type OptionLetter,
+  type PreparedCardSection,
+  type PreparedQuestion,
+  type QuizVideoProps,
+  type WordTiming,
 } from "./types";
 
 const OPTION_LETTERS: OptionLetter[] = ["A", "B", "C", "D"];
-
-const CONFETTI_COLORS = [
-  "#fbbf24",
-  "#34d399",
-  "#38bdf8",
-  "#f472b6",
-  "#facc15",
-  "#a78bfa",
-  "#fb923c",
-  "#ffffff",
-];
 
 function getBannerFontSize(text: string): number {
   const len = text.trim().length;
@@ -50,19 +42,19 @@ function getBannerFontSize(text: string): number {
 
 function getCardBodyFontSize(text: string): number {
   const len = text.trim().length;
-  if (len <= 40) return 60;
-  if (len <= 68) return 54;
-  if (len <= 105) return 48;
-  if (len <= 155) return 42;
-  return 36;
+  if (len <= 38) return 58;
+  if (len <= 64) return 52;
+  if (len <= 102) return 46;
+  if (len <= 150) return 40;
+  return 35;
 }
 
 function getTitleHookFontSize(text: string): number {
   const len = text.trim().length;
-  if (len <= 24) return 74;
-  if (len <= 38) return 64;
-  if (len <= 55) return 54;
-  return 46;
+  if (len <= 24) return 72;
+  if (len <= 38) return 62;
+  if (len <= 55) return 52;
+  return 44;
 }
 
 const DefaultSafarLogo: React.FC<{size: number}> = ({size}) => (
@@ -114,90 +106,13 @@ const DefaultSafarLogo: React.FC<{size: number}> = ({size}) => (
   </svg>
 );
 
-const AnimatedBackground: React.FC = () => {
-  const frame = useCurrentFrame();
-  const {fps} = useVideoConfig();
-  const t = frame / fps;
-
-  const orb1X = 18 + Math.sin(t * 0.42) * 8;
-  const orb1Y = 14 + Math.cos(t * 0.34) * 6;
-  const orb2X = 82 + Math.cos(t * 0.36) * 9;
-  const orb2Y = 44 + Math.sin(t * 0.28) * 7;
-  const orb3X = 36 + Math.sin(t * 0.24 + 1.2) * 10;
-  const orb3Y = 74 + Math.cos(t * 0.31) * 5;
-
-  const ringRotate = frame * 0.22;
-
-  return (
-    <AbsoluteFill
-      style={{
-        background: `radial-gradient(circle at ${orb1X}% ${orb1Y}%, rgba(56, 189, 248, 0.28) 0%, transparent 46%),
-          radial-gradient(circle at ${orb2X}% ${orb2Y}%, rgba(251, 191, 36, 0.20) 0%, transparent 48%),
-          radial-gradient(circle at ${orb3X}% ${orb3Y}%, rgba(139, 92, 246, 0.20) 0%, transparent 45%),
-          linear-gradient(165deg, #090e1a 0%, #17143e 52%, #0c1426 100%)`,
-        overflow: "hidden",
-      }}
-    >
-      {/* Slowly rotating subtle geometric ring */}
-      <div
-        style={{
-          position: "absolute",
-          top: -170,
-          left: -160,
-          width: 520,
-          height: 520,
-          borderRadius: "50%",
-          border: "3px dashed rgba(255,255,255,0.07)",
-          transform: `rotate(${ringRotate}deg)`,
-          pointerEvents: "none",
-        }}
-      />
-      <div
-        style={{
-          position: "absolute",
-          bottom: -180,
-          right: -140,
-          width: 580,
-          height: 580,
-          borderRadius: "50%",
-          border: "3px solid rgba(251,191,36,0.09)",
-          transform: `rotate(${-ringRotate * 0.7}deg)`,
-          pointerEvents: "none",
-        }}
-      />
-      {/* Gentle drifting ambient particles */}
-      {Array.from({length: 12}).map((_, i) => {
-        const seedX = (i * 91 + 40) % 1020;
-        const baseY = (i * 173 + 80) % 1900;
-        const driftY = ((baseY - frame * (0.45 + (i % 3) * 0.25)) % 1960 + 1960) % 1960 - 20;
-        const driftX = seedX + Math.sin(t * (0.5 + (i % 4) * 0.15) + i) * 18;
-        const size = 4 + (i % 3) * 3;
-        return (
-          <div
-            key={i}
-            style={{
-              position: "absolute",
-              left: driftX,
-              top: driftY,
-              width: size,
-              height: size,
-              borderRadius: "50%",
-              background: i % 2 === 0 ? "rgba(251,191,36,0.22)" : "rgba(125,211,252,0.2)",
-              pointerEvents: "none",
-            }}
-          />
-        );
-      })}
-    </AbsoluteFill>
-  );
-};
-
 const BrandHeader: React.FC<{
+  template: QuizTemplate;
   brandName: string;
   brandLogoSrc: string;
   rightBadge?: string;
   progressPct?: number;
-}> = ({brandName, brandLogoSrc, rightBadge, progressPct}) => {
+}> = ({template, brandName, brandLogoSrc, rightBadge, progressPct}) => {
   const isCustomLogo =
     Boolean(brandLogoSrc) && brandLogoSrc !== DEFAULT_BRAND_LOGO_STATIC;
 
@@ -224,17 +139,19 @@ const BrandHeader: React.FC<{
             display: "inline-flex",
             alignItems: "center",
             gap: 14,
-            background: "rgba(15, 23, 42, 0.72)",
-            border: "2.5px solid rgba(251, 191, 36, 0.55)",
+            background: template.brandBg,
+            border: `3px solid ${template.brandBorder}`,
             borderRadius: 999,
             padding: "6px 24px 6px 8px",
-            boxShadow: "0 8px 24px rgba(0, 0, 0, 0.32)",
+            boxShadow: template.isLightTheme
+              ? "0 8px 20px rgba(15, 23, 42, 0.12)"
+              : "0 8px 24px rgba(0, 0, 0, 0.35)",
           }}
         >
           <div
             style={{
-              width: 50,
-              height: 50,
+              width: 52,
+              height: 52,
               borderRadius: "50%",
               overflow: "hidden",
               flexShrink: 0,
@@ -247,14 +164,14 @@ const BrandHeader: React.FC<{
                 style={{width: "100%", height: "100%", objectFit: "cover"}}
               />
             ) : (
-              <DefaultSafarLogo size={50} />
+              <DefaultSafarLogo size={52} />
             )}
           </div>
           <span
             style={{
               fontSize: 30,
               fontWeight: 800,
-              color: "#fef3c7",
+              color: template.brandText,
               letterSpacing: "0.01em",
               whiteSpace: "nowrap",
             }}
@@ -266,13 +183,13 @@ const BrandHeader: React.FC<{
         {rightBadge ? (
           <div
             style={{
-              background: "linear-gradient(135deg, #f59e0b 0%, #f97316 100%)",
-              color: "#111827",
-              borderRadius: 999,
+              background: template.badgeBg,
+              color: template.badgeText,
+              borderRadius: template.id === "exam-paper" || template.id === "sports-scoreboard" ? 10 : 999,
               padding: "9px 22px",
               fontSize: 28,
               fontWeight: 800,
-              boxShadow: "0 6px 20px rgba(245, 158, 11, 0.35)",
+              boxShadow: "0 6px 18px rgba(0, 0, 0, 0.25)",
               whiteSpace: "nowrap",
             }}
           >
@@ -285,9 +202,11 @@ const BrandHeader: React.FC<{
         <div
           style={{
             width: "100%",
-            height: 8,
+            height: 9,
             borderRadius: 999,
-            background: "rgba(255, 255, 255, 0.14)",
+            background: template.isLightTheme
+              ? "rgba(15, 23, 42, 0.12)"
+              : "rgba(255, 255, 255, 0.18)",
             overflow: "hidden",
           }}
         >
@@ -296,7 +215,7 @@ const BrandHeader: React.FC<{
               width: `${Math.max(0, Math.min(100, Math.round(progressPct * 100)))}%`,
               height: "100%",
               borderRadius: 999,
-              background: "linear-gradient(90deg, #fbbf24 0%, #34d399 100%)",
+              background: template.progressGradient,
             }}
           />
         </div>
@@ -307,7 +226,7 @@ const BrandHeader: React.FC<{
 
 /**
  * Pure Remotion word-by-word reveal + active word highlight driven by msedge-tts WordBoundary timing.
- * Keeps invisible layout space reserved so text lines never jump!
+ * Keeps layout space reserved so text never jumps or shows an empty box.
  */
 const WordSyncedText: React.FC<{
   text: string;
@@ -380,11 +299,11 @@ const WordSyncedText: React.FC<{
           revealAllWhenDone && !isSpeechActive && relativeSec >= 0
             ? 1
             : hasStarted
-              ? interpolate(revealFrames, [0, 3], [0.55, 1], {
+              ? interpolate(revealFrames, [0, 3], [0.68, 1], {
                   extrapolateLeft: "clamp",
                   extrapolateRight: "clamp",
                 })
-              : 0.45;
+              : 0.58;
         const wordTranslateY =
           revealAllWhenDone && !isSpeechActive && relativeSec >= 0
             ? 0
@@ -406,7 +325,7 @@ const WordSyncedText: React.FC<{
               display: "inline-block",
               marginRight: "0.24em",
               marginBottom: "0.08em",
-              padding: isActive ? "0px 8px" : "0px 2px",
+              padding: isActive ? "0px 9px" : "0px 2px",
               borderRadius: 10,
               color: isActive ? highlightColor : baseColor,
               background: isActive ? highlightBg : "transparent",
@@ -423,26 +342,29 @@ const WordSyncedText: React.FC<{
   );
 };
 
-const ConfettiBurst: React.FC<{elapsedFrames: number}> = ({elapsedFrames}) => {
+const ConfettiBurst: React.FC<{elapsedFrames: number; colors: string[]}> = ({
+  elapsedFrames,
+  colors,
+}) => {
   const {fps} = useVideoConfig();
   if (elapsedFrames < 0 || elapsedFrames > fps * 1.8) return null;
 
   const t = elapsedFrames / fps;
-  const pieces = 30;
+  const pieces = 34;
 
   return (
     <div style={{position: "absolute", inset: 0, pointerEvents: "none", overflow: "hidden"}}>
       {Array.from({length: pieces}).map((_, i) => {
-        const angle = ((i / pieces) * Math.PI * 2) + ((i % 3) - 1) * 0.14;
-        const speed = 340 + (i % 5) * 115;
+        const angle = (i / pieces) * Math.PI * 2 + ((i % 3) - 1) * 0.14;
+        const speed = 340 + (i % 5) * 120;
         const vx = Math.cos(angle) * speed;
-        const vy = Math.sin(angle) * speed - 260;
+        const vy = Math.sin(angle) * speed - 270;
         const gravity = 820;
 
         const x = 464 + vx * t;
-        const y = 760 + vy * t + 0.5 * gravity * t * t;
+        const y = 780 + vy * t + 0.5 * gravity * t * t;
         const rot = t * (260 + (i % 4) * 120) * (i % 2 === 0 ? 1 : -1);
-        const opacity = interpolate(t, [0.9, 1.7], [1, 0], {
+        const opacity = interpolate(t, [0.9, 1.75], [1, 0], {
           extrapolateLeft: "clamp",
           extrapolateRight: "clamp",
         });
@@ -459,7 +381,7 @@ const ConfettiBurst: React.FC<{elapsedFrames: number}> = ({elapsedFrames}) => {
               width: w,
               height: h,
               borderRadius: i % 3 === 0 ? "50%" : 3,
-              background: CONFETTI_COLORS[i % CONFETTI_COLORS.length],
+              background: colors[i % colors.length],
               opacity,
               transform: `rotate(${rot}deg)`,
             }}
@@ -470,17 +392,21 @@ const ConfettiBurst: React.FC<{elapsedFrames: number}> = ({elapsedFrames}) => {
   );
 };
 
+/**
+ * Centered Logo (1.5x larger = 306px) — VISIBLE RIGHT FROM FRAME 0 with energetic spring zoom!
+ */
 const CenteredBrandLogo: React.FC<{
+  template: QuizTemplate;
   brandName: string;
   brandLogoSrc: string;
   size?: number;
-}> = ({brandName, brandLogoSrc, size = 196}) => {
+}> = ({template, brandName, brandLogoSrc, size = VERTICAL_LAYOUT.introLogoSize}) => {
   const frame = useCurrentFrame();
   const {fps} = useVideoConfig();
   const zoom = spring({
     frame,
     fps,
-    config: {damping: 12, stiffness: 125, mass: 0.9},
+    config: {damping: 12, stiffness: 135, mass: 0.85},
   });
   const isCustomLogo =
     Boolean(brandLogoSrc) && brandLogoSrc !== DEFAULT_BRAND_LOGO_STATIC;
@@ -491,9 +417,10 @@ const CenteredBrandLogo: React.FC<{
         display: "flex",
         flexDirection: "column",
         alignItems: "center",
-        gap: 18,
-        transform: `scale(${interpolate(zoom, [0, 1], [0.42, 1])})`,
-        opacity: interpolate(zoom, [0, 1], [0, 1]),
+        gap: 14,
+        // Tweak 1: fully visible at Frame 0 (no fade from 0), with crisp zoom-in pop!
+        transform: `scale(${interpolate(zoom, [0, 1], [0.88, 1])})`,
+        opacity: 1,
       }}
     >
       <div
@@ -502,9 +429,10 @@ const CenteredBrandLogo: React.FC<{
           height: size,
           borderRadius: "50%",
           overflow: "hidden",
-          boxShadow:
-            "0 24px 60px rgba(0, 0, 0, 0.62), 0 0 46px rgba(251, 191, 36, 0.36)",
-          border: "6px solid rgba(251, 191, 36, 0.85)",
+          boxShadow: template.isLightTheme
+            ? "0 20px 46px rgba(15, 23, 42, 0.25)"
+            : `0 24px 62px rgba(0, 0, 0, 0.62), 0 0 46px ${template.logoRingColor}66`,
+          border: `8px solid ${template.logoRingColor}`,
           background: "#0f172a",
         }}
       >
@@ -514,15 +442,17 @@ const CenteredBrandLogo: React.FC<{
             style={{width: "100%", height: "100%", objectFit: "cover"}}
           />
         ) : (
-          <DefaultSafarLogo size={size - 12} />
+          <DefaultSafarLogo size={size - 16} />
         )}
       </div>
       <div
         style={{
-          fontSize: 42,
+          fontSize: 44,
           fontWeight: 800,
-          color: "#fef3c7",
-          textShadow: "0 6px 24px rgba(0, 0, 0, 0.65)",
+          color: template.titleTextColor,
+          textShadow: template.isLightTheme
+            ? "0 2px 10px rgba(255,255,255,0.85)"
+            : "0 6px 24px rgba(0, 0, 0, 0.68)",
           letterSpacing: "0.02em",
         }}
       >
@@ -533,19 +463,20 @@ const CenteredBrandLogo: React.FC<{
 };
 
 const IntroOrTitleScene: React.FC<{
+  template: QuizTemplate;
   titleText: string;
   section: PreparedCardSection | null;
   brandName: string;
   brandLogoSrc: string;
   isPreview: boolean;
-}> = ({titleText, section, brandName, brandLogoSrc, isPreview}) => {
+}> = ({template, titleText, section, brandName, brandLogoSrc, isPreview}) => {
   const frame = useCurrentFrame();
   const {fps, durationInFrames} = useVideoConfig();
 
   const titleSpring = spring({
-    frame: Math.max(0, frame - 4),
+    frame,
     fps,
-    config: {damping: 12, stiffness: 145},
+    config: {damping: 13, stiffness: 155},
   });
   const exitOpacity = interpolate(
     frame,
@@ -559,11 +490,14 @@ const IntroOrTitleScene: React.FC<{
     section && relativeSec >= 0 && relativeSec <= section.audio.durationSec + 0.15,
   );
 
+  const cardTextColor = template.isLightTheme ? "#0f172a" : "#ffffff";
+  const cardBg = template.isLightTheme ? "#ffffff" : template.questionBg;
+
   return (
     <AbsoluteFill
       style={{
-        fontFamily: QUIZ_FONT_FAMILY,
-        color: "#FFFFFF",
+        fontFamily: template.fontFamily,
+        color: cardTextColor,
         paddingTop: VERTICAL_LAYOUT.paddingTop,
         paddingLeft: VERTICAL_LAYOUT.paddingLeft,
         paddingRight: VERTICAL_LAYOUT.paddingRight,
@@ -572,49 +506,57 @@ const IntroOrTitleScene: React.FC<{
         flexDirection: "column",
         alignItems: "center",
         justifyContent: "center",
-        gap: 36,
+        gap: 30,
         opacity: exitOpacity,
       }}
     >
       {!isPreview && section?.audio.src ? <Audio src={section.audio.src} /> : null}
 
-      <CenteredBrandLogo brandName={brandName} brandLogoSrc={brandLogoSrc} size={204} />
+      <CenteredBrandLogo
+        template={template}
+        brandName={brandName}
+        brandLogoSrc={brandLogoSrc}
+        size={VERTICAL_LAYOUT.introLogoSize}
+      />
 
       {titleText.trim() ? (
         <div
           style={{
             width: "100%",
             textAlign: "center",
-            transform: `scale(${interpolate(titleSpring, [0, 1], [0.8, 1])}) translateY(${interpolate(
+            // Tweak 1: title visible right from Frame 0 (opacity: 1) with gentle bounce!
+            transform: `scale(${interpolate(titleSpring, [0, 1], [0.92, 1])}) translateY(${interpolate(
               titleSpring,
               [0, 1],
-              [26, 0],
+              [12, 0],
             )}px)`,
-            opacity: interpolate(titleSpring, [0, 1], [0, 1]),
+            opacity: 1,
           }}
         >
           <div
             style={{
               display: "inline-block",
-              background: "linear-gradient(135deg, #f59e0b 0%, #ef4444 100%)",
-              color: "#FFFFFF",
-              padding: "12px 32px",
-              borderRadius: 999,
-              fontSize: 32,
+              background: template.titleChipBg,
+              color: template.titleChipText,
+              padding: "10px 30px",
+              borderRadius: template.id === "exam-paper" || template.id === "sports-scoreboard" ? 10 : 999,
+              fontSize: 30,
               fontWeight: 800,
-              marginBottom: 18,
-              boxShadow: "0 10px 28px rgba(245, 158, 11, 0.42)",
+              marginBottom: 14,
+              boxShadow: "0 10px 26px rgba(0, 0, 0, 0.25)",
             }}
           >
-            GK CHALLENGE
+            {template.hindiTag} · GK QUIZ
           </div>
           <div
             style={{
               fontSize: getTitleHookFontSize(titleText),
               lineHeight: 1.24,
               fontWeight: 800,
-              color: "#fef08a",
-              textShadow: "0 8px 30px rgba(0, 0, 0, 0.65)",
+              color: template.titleTextColor,
+              textShadow: template.isLightTheme
+                ? "0 2px 8px rgba(255,255,255,0.8)"
+                : "0 8px 30px rgba(0, 0, 0, 0.65)",
               wordBreak: "break-word",
             }}
           >
@@ -627,13 +569,12 @@ const IntroOrTitleScene: React.FC<{
         <div
           style={{
             width: "100%",
-            background:
-              "linear-gradient(160deg, rgba(255,255,255,0.98) 0%, rgba(241,245,249,0.95) 100%)",
-            color: "#0f172a",
-            borderRadius: 34,
-            padding: "40px 36px",
-            border: "5px solid rgba(251, 191, 36, 0.88)",
-            boxShadow: "0 24px 60px rgba(0, 0, 0, 0.5)",
+            background: cardBg,
+            color: cardTextColor,
+            borderRadius: template.questionRadius,
+            padding: "36px 34px",
+            border: `5px solid ${template.questionBorder}`,
+            boxShadow: template.questionShadow,
           }}
         >
           <WordSyncedText
@@ -644,9 +585,9 @@ const IntroOrTitleScene: React.FC<{
             fontSize={getCardBodyFontSize(section.text)}
             lineHeight={1.34}
             textAlign="center"
-            baseColor="#0f172a"
-            highlightBg="#fbbf24"
-            highlightColor="#111827"
+            baseColor={cardTextColor}
+            highlightBg={template.introHighlightBg}
+            highlightColor={template.introHighlightText}
           />
         </div>
       ) : null}
@@ -655,22 +596,26 @@ const IntroOrTitleScene: React.FC<{
 };
 
 const OutroScene: React.FC<{
+  template: QuizTemplate;
   section: PreparedCardSection;
   brandName: string;
   brandLogoSrc: string;
   isPreview: boolean;
-}> = ({section, brandName, brandLogoSrc, isPreview}) => {
+}> = ({template, section, brandName, brandLogoSrc, isPreview}) => {
   const frame = useCurrentFrame();
   const {fps} = useVideoConfig();
-  const appear = spring({frame: Math.max(0, frame - 4), fps, config: {damping: 14, stiffness: 130}});
+  const appear = spring({frame, fps, config: {damping: 13, stiffness: 145}});
   const relativeSec = frame / fps;
   const isSpeaking = relativeSec >= 0 && relativeSec <= section.audio.durationSec + 0.15;
+
+  const cardTextColor = template.isLightTheme ? "#0f172a" : "#ffffff";
+  const cardBg = template.isLightTheme ? "#ffffff" : template.questionBg;
 
   return (
     <AbsoluteFill
       style={{
-        fontFamily: QUIZ_FONT_FAMILY,
-        color: "#FFFFFF",
+        fontFamily: template.fontFamily,
+        color: cardTextColor,
         paddingTop: VERTICAL_LAYOUT.paddingTop,
         paddingLeft: VERTICAL_LAYOUT.paddingLeft,
         paddingRight: VERTICAL_LAYOUT.paddingRight,
@@ -679,24 +624,29 @@ const OutroScene: React.FC<{
         flexDirection: "column",
         alignItems: "center",
         justifyContent: "center",
-        gap: 36,
+        gap: 32,
       }}
     >
       {!isPreview && section.audio.src ? <Audio src={section.audio.src} /> : null}
 
-      <CenteredBrandLogo brandName={brandName} brandLogoSrc={brandLogoSrc} size={204} />
+      <CenteredBrandLogo
+        template={template}
+        brandName={brandName}
+        brandLogoSrc={brandLogoSrc}
+        size={VERTICAL_LAYOUT.introLogoSize}
+      />
 
       <div
         style={{
-          background: "linear-gradient(135deg, #34d399 0%, #059669 100%)",
-          color: "#FFFFFF",
-          padding: "16px 44px",
-          borderRadius: 999,
+          background: template.outroChipBg,
+          color: template.outroChipText,
+          padding: "14px 44px",
+          borderRadius: template.id === "exam-paper" || template.id === "sports-scoreboard" ? 10 : 999,
           fontSize: 44,
           fontWeight: 800,
-          boxShadow: "0 12px 30px rgba(16, 185, 129, 0.46)",
-          opacity: interpolate(appear, [0, 1], [0, 1]),
-          transform: `scale(${interpolate(appear, [0, 1], [0.8, 1])})`,
+          boxShadow: "0 12px 30px rgba(0, 0, 0, 0.25)",
+          opacity: 1,
+          transform: `scale(${interpolate(appear, [0, 1], [0.9, 1])})`,
         }}
       >
         धन्यवाद!
@@ -705,15 +655,14 @@ const OutroScene: React.FC<{
       <div
         style={{
           width: "100%",
-          background:
-            "linear-gradient(160deg, rgba(255,255,255,0.98) 0%, rgba(241,245,249,0.95) 100%)",
-          color: "#0f172a",
-          borderRadius: 34,
-          padding: "44px 38px",
-          border: "5px solid rgba(52, 211, 153, 0.88)",
-          boxShadow: "0 24px 60px rgba(0, 0, 0, 0.5)",
-          opacity: interpolate(appear, [0, 1], [0, 1]),
-          transform: `translateY(${interpolate(appear, [0, 1], [28, 0])}px)`,
+          background: cardBg,
+          color: cardTextColor,
+          borderRadius: template.questionRadius,
+          padding: "40px 36px",
+          border: `5px solid ${template.questionBorder}`,
+          boxShadow: template.questionShadow,
+          opacity: 1,
+          transform: `translateY(${interpolate(appear, [0, 1], [16, 0])}px)`,
         }}
       >
         <WordSyncedText
@@ -724,16 +673,100 @@ const OutroScene: React.FC<{
           fontSize={getCardBodyFontSize(section.text)}
           lineHeight={1.36}
           textAlign="center"
-          baseColor="#0f172a"
-          highlightBg="#34d399"
-          highlightColor="#064e3b"
+          baseColor={cardTextColor}
+          highlightBg={template.outroHighlightBg}
+          highlightColor={template.outroHighlightText}
         />
       </div>
     </AbsoluteFill>
   );
 };
 
+function getSceneTransitionTransform(
+  animStyle: QuizTemplate["animStyle"],
+  enterSpring: number,
+  exitFrac: number,
+): string {
+  switch (animStyle) {
+    case "studio-zoom": {
+      const s = interpolate(enterSpring, [0, 1], [0.9, 1]) * interpolate(exitFrac, [0, 1], [1, 1.05]);
+      return `scale(${s})`;
+    }
+    case "neon-pop": {
+      const s = interpolate(enterSpring, [0, 1], [0.94, 1]);
+      const x = interpolate(enterSpring, [0, 1], [48, 0]) - exitFrac * 44;
+      return `translateX(${x}px) scale(${s})`;
+    }
+    case "chalk-write": {
+      const y = interpolate(enterSpring, [0, 1], [32, 0]) - exitFrac * 24;
+      return `translateY(${y}px)`;
+    }
+    case "stamp-in": {
+      const s = interpolate(enterSpring, [0, 1], [1.06, 1]);
+      return `scale(${s})`;
+    }
+    case "editorial-rise": {
+      const y = interpolate(enterSpring, [0, 1], [46, 0]) - exitFrac * 30;
+      return `translateY(${y}px)`;
+    }
+    case "ribbon-sweep": {
+      const x = interpolate(enterSpring, [0, 1], [-58, 0]) + exitFrac * 52;
+      return `translateX(${x}px)`;
+    }
+    case "warp-float": {
+      const s = interpolate(enterSpring, [0, 1], [0.88, 1]);
+      const y = interpolate(enterSpring, [0, 1], [24, 0]);
+      return `translateY(${y}px) scale(${s})`;
+    }
+    case "stadium-slam": {
+      const x = interpolate(enterSpring, [0, 1], [96, 0]) - exitFrac * 80;
+      return `translateX(${x}px)`;
+    }
+  }
+}
+
+function getOptionEnterTransform(
+  animStyle: QuizTemplate["animStyle"],
+  idx: number,
+  slideSpring: number,
+  hasAppeared: boolean,
+  scale: number,
+): string {
+  if (!hasAppeared) return `scale(${scale})`;
+  switch (animStyle) {
+    case "studio-zoom":
+      return `scale(${interpolate(slideSpring, [0, 1], [0.91, 1]) * scale})`;
+    case "neon-pop": {
+      const x = interpolate(slideSpring, [0, 1], [idx % 2 === 0 ? -44 : 44, 0]);
+      return `translateX(${x}px) scale(${scale})`;
+    }
+    case "chalk-write": {
+      const y = interpolate(slideSpring, [0, 1], [18, 0]);
+      return `translateY(${y}px) scale(${scale})`;
+    }
+    case "stamp-in":
+      return `scale(${interpolate(slideSpring, [0, 1], [1.04, 1]) * scale})`;
+    case "editorial-rise": {
+      const y = interpolate(slideSpring, [0, 1], [26, 0]);
+      return `translateY(${y}px) scale(${scale})`;
+    }
+    case "ribbon-sweep": {
+      const x = interpolate(slideSpring, [0, 1], [-38, 0]);
+      return `translateX(${x}px) scale(${scale})`;
+    }
+    case "warp-float": {
+      const y = interpolate(slideSpring, [0, 1], [20, 0]);
+      return `translateY(${y}px) scale(${interpolate(slideSpring, [0, 1], [0.93, 1]) * scale})`;
+    }
+    case "stadium-slam": {
+      const x = interpolate(slideSpring, [0, 1], [58, 0]);
+      return `translateX(${x}px) scale(${scale})`;
+    }
+  }
+}
+
 const QuestionScene: React.FC<{
+  template: QuizTemplate;
   question: PreparedQuestion;
   totalQuestions: number;
   readOptions: boolean;
@@ -743,6 +776,7 @@ const QuestionScene: React.FC<{
   brandLogoSrc: string;
   isPreview: boolean;
 }> = ({
+  template,
   question,
   totalQuestions,
   readOptions,
@@ -755,28 +789,18 @@ const QuestionScene: React.FC<{
   const frame = useCurrentFrame();
   const {fps} = useVideoConfig();
 
-  // Smooth transition between questions (enter slide + subtle exit fade/slide)
   const enterSpring = spring({
     frame,
     fps,
-    config: {damping: 16, stiffness: 150, mass: 0.85},
+    config: {damping: 16, stiffness: 155, mass: 0.85},
   });
-  const enterX = interpolate(enterSpring, [0, 1], [68, 0]);
-  const enterOpacity = interpolate(enterSpring, [0, 1], [0, 1]);
-
   const exitStart = Math.max(0, question.totalDurationFrames - 8);
-  const exitOpacity = interpolate(
-    frame,
-    [exitStart, question.totalDurationFrames],
-    [1, 0],
-    {extrapolateLeft: "clamp", extrapolateRight: "clamp"},
-  );
-  const exitX = interpolate(
-    frame,
-    [exitStart, question.totalDurationFrames],
-    [0, -48],
-    {extrapolateLeft: "clamp", extrapolateRight: "clamp"},
-  );
+  const exitFrac = interpolate(frame, [exitStart, question.totalDurationFrames], [0, 1], {
+    extrapolateLeft: "clamp",
+    extrapolateRight: "clamp",
+  });
+  const enterOpacity = interpolate(enterSpring, [0, 1], [0.2, 1]);
+  const exitOpacity = 1 - exitFrac;
 
   const isInCountdown =
     frame >= question.countdownStartFrame && frame < question.dingStartFrame;
@@ -789,7 +813,7 @@ const QuestionScene: React.FC<{
     config: {damping: 11, stiffness: 185},
   });
   const flashOpacity = isRevealed
-    ? interpolate(revealElapsedFrames, [0, 3, 14], [0, 0.55, 0], {
+    ? interpolate(revealElapsedFrames, [0, 3, 14], [0, 0.5, 0], {
         extrapolateLeft: "clamp",
         extrapolateRight: "clamp",
       })
@@ -820,23 +844,20 @@ const QuestionScene: React.FC<{
     config: {damping: 13, stiffness: 180},
   });
   const tickBeatFrame = countdownElapsed % fps;
-  const numberPulse = interpolate(tickBeatFrame, [0, 5, 18], [1.28, 1.0, 0.96], {
+  const numberPulse = interpolate(tickBeatFrame, [0, 5, 18], [1.26, 1.0, 0.96], {
     extrapolateLeft: "clamp",
     extrapolateRight: "clamp",
   });
 
+  const isTwoCol = template.optionLayout === "grid-2x2";
   const qFontSize = getQuestionFontSize(question.question);
   const qLineHeight = getQuestionLineHeight(qFontSize);
-  const optFontSize = getOptionFontSize(question.options);
+  const optFontSize = getOptionFontSize(question.options, isTwoCol);
 
   const qRelativeSec = (frame - question.questionStartFrame) / fps;
   const qIsSpeaking =
     frame >= question.questionStartFrame &&
     frame <= question.questionStartFrame + question.questionDurationFrames + 4;
-
-  const ringRadius = 100;
-  const ringCircumference = 2 * Math.PI * ringRadius;
-  const ringDashOffset = ringCircumference * countdownProgress;
 
   const tickCount = Math.max(1, Math.round(question.countdownDurationFrames / fps));
   const tickOffsets = useMemo(
@@ -851,12 +872,13 @@ const QuestionScene: React.FC<{
   const correctOptionText = question.options[question.answerIndex];
   const answerBannerLabel = `✓ सही जवाब: ${question.answer}, ${correctOptionText}`;
   const answerBannerFontSize = getBannerFontSize(answerBannerLabel);
+  const skew = template.questionSkewDeg ?? 0;
 
   return (
     <AbsoluteFill
       style={{
-        fontFamily: QUIZ_FONT_FAMILY,
-        color: "#FFFFFF",
+        fontFamily: template.fontFamily,
+        color: template.optionText,
         paddingTop: VERTICAL_LAYOUT.paddingTop,
         paddingLeft: VERTICAL_LAYOUT.paddingLeft,
         paddingRight: VERTICAL_LAYOUT.paddingRight,
@@ -866,7 +888,7 @@ const QuestionScene: React.FC<{
         justifyContent: "space-between",
         gap: VERTICAL_LAYOUT.sectionGap,
         opacity: enterOpacity * exitOpacity,
-        transform: `translateX(${enterX + exitX}px)`,
+        transform: getSceneTransitionTransform(template.animStyle, enterSpring, exitFrac),
       }}
     >
       {/* Audio Tracks */}
@@ -918,7 +940,6 @@ const QuestionScene: React.FC<{
           ))
         : null}
 
-      {/* Ding plays FIRST, then excited answer speech */}
       {!isPreview ? (
         <Sequence
           from={question.dingStartFrame}
@@ -943,24 +964,26 @@ const QuestionScene: React.FC<{
       {flashOpacity > 0 ? (
         <AbsoluteFill
           style={{
-            background:
-              "radial-gradient(circle at 46% 52%, rgba(52,211,153,0.65) 0%, rgba(251,191,36,0.22) 38%, transparent 72%)",
+            background: `radial-gradient(circle at 46% 52%, ${template.confettiColors[0]}99 0%, transparent 72%)`,
             opacity: flashOpacity,
             pointerEvents: "none",
           }}
         />
       ) : null}
-      {isRevealed ? <ConfettiBurst elapsedFrames={revealElapsedFrames} /> : null}
+      {isRevealed ? (
+        <ConfettiBurst elapsedFrames={revealElapsedFrames} colors={template.confettiColors} />
+      ) : null}
 
-      {/* Persistent Safar e Success Brand Bar */}
+      {/* Persistent Brand Bar */}
       <BrandHeader
+        template={template}
         brandName={brandName}
         brandLogoSrc={brandLogoSrc}
         rightBadge={`प्रश्न ${question.index}/${totalQuestions}`}
         progressPct={overallProgressPct}
       />
 
-      {/* Main Content: fills ALL space smoothly between Header & bottom Timer/Answer slot! */}
+      {/* Main Content: spreads cleanly to fill space down to the bottom 20% safe zone */}
       <div
         style={{
           flex: 1,
@@ -971,48 +994,63 @@ const QuestionScene: React.FC<{
           gap: 24,
         }}
       >
-        {/* Spacious >= 64px Question Card (fills remaining vertical room cleanly!) */}
+        {/* Question Card */}
         <div
           style={{
             flex: 1,
-            minHeight: 300,
-            background:
-              "linear-gradient(160deg, rgba(255,255,255,0.98) 0%, rgba(241,245,249,0.96) 100%)",
-            color: "#0f172a",
-            borderRadius: 32,
+            minHeight: isTwoCol ? 380 : 300,
+            background: template.questionBg,
+            color: template.questionText,
+            borderRadius: template.questionRadius,
             padding: `${VERTICAL_LAYOUT.questionCardPaddingY}px ${VERTICAL_LAYOUT.questionCardPaddingX}px`,
-            boxShadow:
-              "0 20px 52px rgba(0, 0, 0, 0.42), inset 0 2px 0 rgba(255,255,255,0.9)",
-            border: "5px solid rgba(251, 191, 36, 0.80)",
+            boxShadow: template.questionShadow,
+            border:
+              template.id === "chalkboard"
+                ? `4px dashed ${template.questionBorder}`
+                : `5px solid ${template.questionBorder}`,
             display: "flex",
             alignItems: "center",
             justifyContent: "center",
             overflow: "hidden",
+            transform: skew ? `skewX(${skew}deg)` : undefined,
           }}
         >
-          <WordSyncedText
-            text={question.question}
-            words={question.questionAudio.words}
-            relativeSec={qRelativeSec}
-            isSpeechActive={qIsSpeaking}
-            fontSize={qFontSize}
-            lineHeight={qLineHeight}
-            textAlign={qFontSize >= 46 ? "center" : "left"}
-            baseColor="#0f172a"
-            highlightBg="#fde047"
-            highlightColor="#111827"
-            revealAllWhenDone={frame >= question.questionStartFrame + question.questionDurationFrames}
-          />
+          <div style={{width: "100%", transform: skew ? `skewX(${-skew}deg)` : undefined}}>
+            <WordSyncedText
+              text={question.question}
+              words={question.questionAudio.words}
+              relativeSec={qRelativeSec}
+              isSpeechActive={qIsSpeaking}
+              fontSize={qFontSize}
+              lineHeight={qLineHeight}
+              textAlign={qFontSize >= 46 ? "center" : "left"}
+              baseColor={template.questionText}
+              highlightBg={template.questionHighlightBg}
+              highlightColor={template.questionHighlightText}
+              revealAllWhenDone={
+                frame >= question.questionStartFrame + question.questionDurationFrames
+              }
+            />
+          </div>
         </div>
 
-        {/* Tall Bold Options Stack (minHeight: 132px each, 54-58px text!) */}
+        {/* Options Container — 2×2 Grid for TV Quiz Show & Space, Tall Stack for others */}
         <div
-          style={{
-            display: "flex",
-            flexDirection: "column",
-            gap: VERTICAL_LAYOUT.optionGap,
-            flexShrink: 0,
-          }}
+          style={
+            isTwoCol
+              ? {
+                  display: "grid",
+                  gridTemplateColumns: "1fr 1fr",
+                  gap: 20,
+                  flexShrink: 0,
+                }
+              : {
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: VERTICAL_LAYOUT.optionGap,
+                  flexShrink: 0,
+                }
+          }
         >
           {question.options.map((optText, idx) => {
             const letter = OPTION_LETTERS[idx];
@@ -1030,13 +1068,11 @@ const QuestionScene: React.FC<{
               config: {damping: 14, stiffness: 170},
             });
             const hasAppeared = frame >= slideStartFrame;
-            // Subtle crisp slide-in on reveal, staying visibly positioned from Frame 0 so all 4 option slots always show!
-            const slideX = hasAppeared
-              ? interpolate(slideSpring, [0, 1], [idx % 2 === 0 ? -42 : 42, 0])
-              : 0;
+
+            // Tweak 3: unspoken options are much clearer (~0.66) before speaking!
             const appearOpacity = hasAppeared
-              ? interpolate(slideSpring, [0, 1], [0.46, 1])
-              : 0.36;
+              ? interpolate(slideSpring, [0, 1], [0.76, 1])
+              : 0.66;
 
             const scale = isReadingNow
               ? 1.032
@@ -1045,83 +1081,104 @@ const QuestionScene: React.FC<{
                 : 1;
 
             const bg = showAsCorrect
-              ? "linear-gradient(135deg, #059669 0%, #10b981 100%)"
+              ? template.optionCorrectBg
               : isReadingNow
-                ? "linear-gradient(135deg, rgba(251, 191, 36, 0.36) 0%, rgba(245, 158, 11, 0.24) 100%)"
-                : hasAppeared
-                  ? "rgba(15, 23, 42, 0.84)"
-                  : "rgba(15, 23, 42, 0.42)";
+                ? template.optionActiveBg
+                : template.optionIdleBg;
 
             const borderColor = showAsCorrect
-              ? "#a7f3d0"
+              ? template.optionCorrectBorder
               : isReadingNow
-                ? "#fbbf24"
-                : hasAppeared
-                  ? "rgba(148, 163, 184, 0.44)"
-                  : "rgba(148, 163, 184, 0.28)";
+                ? template.optionActiveBorder
+                : template.optionIdleBorder;
 
             const badgeBg = showAsCorrect
-              ? "#ffffff"
+              ? template.optionCorrectBadgeBg
               : isReadingNow
-                ? "#fbbf24"
-                : "rgba(255, 255, 255, 0.16)";
+                ? template.optionActiveBadgeBg
+                : template.optionBadgeBg;
 
             const badgeColor = showAsCorrect
-              ? "#047857"
+              ? template.optionCorrectBadgeText
               : isReadingNow
-                ? "#111827"
-                : "#f8fafc";
+                ? template.optionActiveBadgeText
+                : template.optionBadgeText;
+
+            const optTextColor = showAsCorrect ? "#ffffff" : template.optionText;
 
             const boxShadow = showAsCorrect
-              ? "0 16px 40px rgba(16, 185, 129, 0.62)"
+              ? "0 16px 38px rgba(16, 185, 129, 0.45)"
               : isReadingNow
-                ? "0 12px 34px rgba(251, 191, 36, 0.46)"
-                : "0 10px 26px rgba(0, 0, 0, 0.32)";
+                ? template.isLightTheme
+                  ? "0 10px 26px rgba(15, 23, 42, 0.16)"
+                  : "0 12px 32px rgba(251, 191, 36, 0.34)"
+                : template.isLightTheme
+                  ? "0 6px 18px rgba(15, 23, 42, 0.08)"
+                  : "0 10px 24px rgba(0, 0, 0, 0.28)";
 
-            const finalOpacity = appearOpacity * (showAsDimmed ? 0.34 : 1);
+            const finalOpacity = appearOpacity * (showAsDimmed ? 0.36 : 1);
 
             return (
               <div
                 key={letter}
                 style={{
-                  minHeight: VERTICAL_LAYOUT.optionMinHeight,
+                  minHeight: isTwoCol ? 204 : VERTICAL_LAYOUT.optionMinHeight,
                   display: "flex",
+                  flexDirection: isTwoCol ? "column" : "row",
                   alignItems: "center",
-                  gap: VERTICAL_LAYOUT.optionBadgeGap,
-                  padding: `${VERTICAL_LAYOUT.optionPaddingY}px ${VERTICAL_LAYOUT.optionPaddingX}px`,
-                  borderRadius: 28,
+                  justifyContent: isTwoCol ? "center" : "flex-start",
+                  textAlign: isTwoCol ? "center" : "left",
+                  gap: isTwoCol ? 12 : VERTICAL_LAYOUT.optionBadgeGap,
+                  padding: isTwoCol
+                    ? "18px 26px"
+                    : `${VERTICAL_LAYOUT.optionPaddingY}px ${VERTICAL_LAYOUT.optionPaddingX}px`,
+                  borderRadius: template.optionRadius,
                   background: bg,
-                  border: `4px solid ${borderColor}`,
+                  border:
+                    template.id === "chalkboard"
+                      ? `3.5px dashed ${borderColor}`
+                      : `4px solid ${borderColor}`,
                   boxShadow,
                   opacity: finalOpacity,
-                  transform: `translateX(${slideX}px) scale(${scale})`,
+                  transform: getOptionEnterTransform(
+                    template.animStyle,
+                    idx,
+                    slideSpring,
+                    hasAppeared,
+                    scale,
+                  ),
                   transformOrigin: "center center",
                 }}
               >
                 <div
                   style={{
-                    width: VERTICAL_LAYOUT.optionBadgeSize,
-                    height: VERTICAL_LAYOUT.optionBadgeSize,
-                    minWidth: VERTICAL_LAYOUT.optionBadgeSize,
-                    borderRadius: "50%",
+                    width: isTwoCol ? 64 : VERTICAL_LAYOUT.optionBadgeSize,
+                    height: isTwoCol ? 64 : VERTICAL_LAYOUT.optionBadgeSize,
+                    minWidth: isTwoCol ? 64 : VERTICAL_LAYOUT.optionBadgeSize,
+                    borderRadius: template.id === "sports-scoreboard" ? 10 : "50%",
+                    border:
+                      template.id === "exam-paper" && !isReadingNow && !showAsCorrect
+                        ? "3px solid #0f172a"
+                        : undefined,
                     background: badgeBg,
                     color: badgeColor,
                     display: "flex",
                     alignItems: "center",
                     justifyContent: "center",
-                    fontSize: 42,
+                    fontSize: isTwoCol ? 36 : 42,
                     fontWeight: 800,
+                    flexShrink: 0,
                   }}
                 >
                   {showAsCorrect ? "✓" : letter}
                 </div>
                 <div
                   style={{
-                    flex: 1,
+                    flex: isTwoCol ? undefined : 1,
                     fontSize: optFontSize,
                     lineHeight: 1.22,
                     fontWeight: 800,
-                    color: "#FFFFFF",
+                    color: optTextColor,
                     wordBreak: "break-word",
                   }}
                 >
@@ -1133,7 +1190,7 @@ const QuestionScene: React.FC<{
         </div>
       </div>
 
-      {/* Dedicated slot RIGHT BELOW Option D (above bottom 20% safe zone): BIG 236px Timer OR Answer Bar! */}
+      {/* Dedicated Timer / Answer Slot RIGHT BELOW Options (above bottom 20% safe zone) */}
       <div
         style={{
           height: VERTICAL_LAYOUT.timerSlotHeight,
@@ -1151,10 +1208,11 @@ const QuestionScene: React.FC<{
               justifyContent: "center",
               width: "100%",
               padding: "26px 32px",
-              borderRadius: 28,
-              background: "linear-gradient(135deg, #047857 0%, #10b981 100%)",
-              border: "4px solid #a7f3d0",
-              boxShadow: "0 16px 40px rgba(16, 185, 129, 0.55)",
+              borderRadius: template.answerBannerRadius,
+              background: template.answerBannerBg,
+              border: `4px solid ${template.answerBannerBorder}`,
+              boxShadow: "0 16px 38px rgba(0, 0, 0, 0.34)",
+              color: template.answerBannerText,
               textAlign: "center",
               transform: `scale(${interpolate(revealSpring, [0, 1], [0.85, 1])})`,
               opacity: interpolate(revealSpring, [0, 1], [0, 1]),
@@ -1172,61 +1230,13 @@ const QuestionScene: React.FC<{
             </span>
           </div>
         ) : isInCountdown ? (
-          <div
-            style={{
-              width: 236,
-              height: 236,
-              borderRadius: "50%",
-              background: "rgba(9, 14, 26, 0.92)",
-              border: "5px solid rgba(251, 191, 36, 0.6)",
-              boxShadow:
-                "0 22px 58px rgba(0, 0, 0, 0.68), 0 0 48px rgba(251, 191, 36, 0.40)",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              position: "relative",
-              transform: `scale(${interpolate(countdownPopIn, [0, 1], [0.55, 1])})`,
-            }}
-          >
-            <svg
-              width="216"
-              height="216"
-              viewBox="0 0 224 224"
-              style={{transform: "rotate(-90deg)", position: "absolute"}}
-            >
-              <circle
-                cx="112"
-                cy="112"
-                r={ringRadius}
-                stroke="rgba(255,255,255,0.16)"
-                strokeWidth="18"
-                fill="none"
-              />
-              <circle
-                cx="112"
-                cy="112"
-                r={ringRadius}
-                stroke="#fbbf24"
-                strokeWidth="18"
-                fill="none"
-                strokeLinecap="round"
-                strokeDasharray={ringCircumference}
-                strokeDashoffset={ringDashOffset}
-              />
-            </svg>
-            <div
-              style={{
-                fontSize: 118,
-                fontWeight: 800,
-                color: "#fde047",
-                textShadow: "0 6px 26px rgba(251, 191, 36, 0.6)",
-                transform: `scale(${numberPulse})`,
-                lineHeight: 1,
-              }}
-            >
-              {countdownSecondsLeft}
-            </div>
-          </div>
+          <TemplateTimer
+            template={template}
+            secondsLeft={countdownSecondsLeft}
+            progress={countdownProgress}
+            popIn={countdownPopIn}
+            numberPulse={numberPulse}
+          />
         ) : null}
       </div>
     </AbsoluteFill>
@@ -1278,6 +1288,7 @@ function buildSpeechRanges(
 }
 
 export const QuizVideo: React.FC<QuizVideoProps> = ({
+  templateId = DEFAULT_TEMPLATE_ID,
   titleText,
   brandName,
   brandLogoSrc,
@@ -1294,6 +1305,7 @@ export const QuizVideo: React.FC<QuizVideoProps> = ({
   isPreview = false,
 }) => {
   const [fontsReady, setFontsReady] = useState(isPreview);
+  const template = useMemo(() => getQuizTemplate(templateId), [templateId]);
 
   useEffect(() => {
     if (isPreview) return;
@@ -1311,7 +1323,7 @@ export const QuizVideo: React.FC<QuizVideoProps> = ({
     [intro, outro, questions, readOptions],
   );
 
-  // Automatic gentle speech ducking: music stays very soft (~0.06) during voice,
+  // Automatic gentle speech ducking: music stays very soft (~0.055) during voice,
   // gently breathes up (~0.13) during countdown/gaps, fades cleanly in/out.
   const getBgMusicVolume = (frame: number): number => {
     const fadeIn = interpolate(frame, [0, 15], [0, 1], {
@@ -1325,7 +1337,7 @@ export const QuizVideo: React.FC<QuizVideoProps> = ({
       {extrapolateLeft: "clamp", extrapolateRight: "clamp"},
     );
 
-    let duckFactor = 0; // 0 = no speech, 1 = speaking
+    let duckFactor = 0;
     const ramp = 6;
     for (const r of speechRanges) {
       if (frame >= r.start && frame <= r.end) {
@@ -1347,7 +1359,7 @@ export const QuizVideo: React.FC<QuizVideoProps> = ({
     return (
       <AbsoluteFill
         style={{
-          background: "linear-gradient(160deg, #090e1a 0%, #17143e 55%, #0c1426 100%)",
+          background: template.swatchBg,
         }}
       />
     );
@@ -1355,7 +1367,7 @@ export const QuizVideo: React.FC<QuizVideoProps> = ({
 
   return (
     <AbsoluteFill style={{overflow: "hidden"}}>
-      <AnimatedBackground />
+      <TemplateBackground template={template} />
 
       {!isPreview && bgMusicEnabled && bgMusicFile ? (
         <Audio src={staticFile(bgMusicFile)} loop volume={getBgMusicVolume} />
@@ -1368,6 +1380,7 @@ export const QuizVideo: React.FC<QuizVideoProps> = ({
           name="Title + Intro"
         >
           <IntroOrTitleScene
+            template={template}
             titleText={titleText}
             section={intro}
             brandName={brandName}
@@ -1378,6 +1391,7 @@ export const QuizVideo: React.FC<QuizVideoProps> = ({
       ) : titleOnlyDurationFrames > 0 ? (
         <Sequence durationInFrames={titleOnlyDurationFrames} name="Title Hook">
           <IntroOrTitleScene
+            template={template}
             titleText={titleText}
             section={null}
             brandName={brandName}
@@ -1395,6 +1409,7 @@ export const QuizVideo: React.FC<QuizVideoProps> = ({
           name={`Question ${q.index}`}
         >
           <QuestionScene
+            template={template}
             question={q}
             totalQuestions={questions.length}
             readOptions={readOptions}
@@ -1414,6 +1429,7 @@ export const QuizVideo: React.FC<QuizVideoProps> = ({
           name="Outro"
         >
           <OutroScene
+            template={template}
             section={outro}
             brandName={brandName}
             brandLogoSrc={brandLogoSrc}

@@ -23,8 +23,10 @@ import {
 } from "./remotion-bundle";
 import {getPackagedBrowserPaths} from "./packaged-browser";
 import {
+  DEFAULT_TEMPLATE_ID,
   DEFAULT_VOICE_PRESETS,
   type QuizQuestionInput,
+  type TemplateId,
   type VoicePresets,
 } from "../remotion/types";
 import {
@@ -102,6 +104,7 @@ export const renderVideo = async ({
   isPackaged,
   outputPath,
   projectRoot,
+  templateId = DEFAULT_TEMPLATE_ID,
   titleText = DEFAULT_VIDEO_TITLE,
   brandName = DEFAULT_BRAND_NAME,
   brandLogoSrc = DEFAULT_BRAND_LOGO_STATIC,
@@ -119,6 +122,7 @@ export const renderVideo = async ({
   isPackaged: boolean;
   outputPath: string;
   projectRoot: string;
+  templateId?: TemplateId;
   titleText?: string;
   brandName?: string;
   brandLogoSrc?: string;
@@ -163,6 +167,7 @@ export const renderVideo = async ({
     });
 
     const job = await prepareQuizVideoJob({
+      templateId,
       titleText,
       brandName,
       brandLogoSrc,

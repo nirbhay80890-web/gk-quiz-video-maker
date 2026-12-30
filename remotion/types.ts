@@ -1,5 +1,17 @@
 export type OptionLetter = "A" | "B" | "C" | "D";
 
+export type TemplateId =
+  | "tv-quiz-show"
+  | "neon"
+  | "chalkboard"
+  | "exam-paper"
+  | "minimal-white"
+  | "tiranga"
+  | "space"
+  | "sports-scoreboard";
+
+export const DEFAULT_TEMPLATE_ID: TemplateId = "tv-quiz-show";
+
 export type QuizQuestionInput = {
   id: string;
   question: string;
@@ -20,7 +32,7 @@ export type AudioClipTiming = {
 };
 
 export type PartProsody = {
-  rate: number; // percentage, e.g. 34 => "+34%"
+  rate: number; // percentage, e.g. 24 => "+24%"
   pitch: number; // Hz, e.g. 4 => "+4Hz"
   volume: number; // percentage, e.g. 10 => "+10%"
 };
@@ -33,14 +45,15 @@ export type VoicePresets = {
   outro: PartProsody;
 };
 
-export const VOICE_PRESETS_SCHEMA_VERSION = "0.3.2";
+export const VOICE_PRESETS_SCHEMA_VERSION = "0.4.0";
 
+// Lowered by 10% from v0.3.2 per user request
 export const DEFAULT_VOICE_PRESETS: VoicePresets = {
-  intro: {rate: 38, pitch: 8, volume: 0},
-  question: {rate: 34, pitch: 4, volume: 0},
-  options: {rate: 36, pitch: 0, volume: 0},
-  answer: {rate: 32, pitch: 10, volume: 10},
-  outro: {rate: 30, pitch: 4, volume: 0},
+  intro: {rate: 28, pitch: 8, volume: 0},
+  question: {rate: 24, pitch: 4, volume: 0},
+  options: {rate: 26, pitch: 0, volume: 0},
+  answer: {rate: 22, pitch: 10, volume: 10},
+  outro: {rate: 20, pitch: 4, volume: 0},
 };
 
 export const DEFAULT_BG_MUSIC_STATIC = "music/quiz-bg.wav";
@@ -62,23 +75,23 @@ export type PreparedQuestion = {
   totalStartFrame: number;
   totalDurationFrames: number;
 
-  qNumStartFrame: number; // relative to question start
+  qNumStartFrame: number;
   qNumDurationFrames: number;
   qNumAudio: AudioClipTiming;
 
-  questionStartFrame: number; // relative to question start
+  questionStartFrame: number;
   questionDurationFrames: number;
   questionAudio: AudioClipTiming;
 
-  optionStartFrames: [number, number, number, number]; // relative to question start
+  optionStartFrames: [number, number, number, number];
   optionDurationFrames: [number, number, number, number];
   optionAudios: [AudioClipTiming, AudioClipTiming, AudioClipTiming, AudioClipTiming];
 
-  countdownStartFrame: number; // relative to question start
+  countdownStartFrame: number;
   countdownDurationFrames: number;
 
-  dingStartFrame: number; // relative to question start (before answer speech!)
-  answerStartFrame: number; // relative to question start
+  dingStartFrame: number;
+  answerStartFrame: number;
   answerDurationFrames: number;
   answerAudio: AudioClipTiming;
 
@@ -89,6 +102,7 @@ export type QuizVideoProps = {
   fps: number;
   width: number;
   height: number;
+  templateId?: TemplateId;
   readOptions: boolean;
   speakQuestionNumber?: boolean;
   bgMusicEnabled?: boolean;
@@ -98,8 +112,8 @@ export type QuizVideoProps = {
   dingSoundFile: string;
   titleText: string;
   brandName: string;
-  brandLogoSrc: string; // staticFile path or data: URL
-  titleOnlyDurationFrames: number; // used when intro text is empty
+  brandLogoSrc: string;
+  titleOnlyDurationFrames: number;
   intro: PreparedCardSection | null;
   outro: PreparedCardSection | null;
   questions: PreparedQuestion[];

@@ -322,6 +322,7 @@ ipcMain.handle(
       isPackaged: app.isPackaged,
       outputPath: input.outputPath,
       projectRoot: app.getAppPath(),
+      templateId: input.templateId,
       titleText: input.titleText,
       brandName: input.brandName,
       brandLogoSrc: input.brandLogoSrc,
