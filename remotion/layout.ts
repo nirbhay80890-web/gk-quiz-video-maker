@@ -1,8 +1,10 @@
 /**
- * Shared 9:16 (1080x1920) layout constants for v0.3.0 Shorts format:
+ * Shared 9:16 (1080x1920) layout constants for v0.3.1 Shorts format:
  * - Persistent top brand bar (Safar e Success logo + name)
- * - Compact question box
- * - Big >= 52px options
+ * - Full balanced vertical distribution inside safe area (zero dead gap above bottom 20%!)
+ * - Big >= 64px question font (auto-fit for long text)
+ * - Tall option boxes (>= 130px height, 54-58px bold text)
+ * - Big 236px circular countdown timer right below Option D
  * - Bottom 20% (392px) and right side (104px) Shorts safe zone kept empty
  */
 export const VERTICAL_LAYOUT = {
@@ -13,16 +15,18 @@ export const VERTICAL_LAYOUT = {
   paddingRight: 104,
   paddingBottom: 392, // >= 20% (384px) empty safe zone
   brandBarHeight: 82,
-  sectionGap: 18,
-  optionGap: 16,
-  questionCardPaddingX: 30,
-  questionCardPaddingY: 22,
-  optionPaddingX: 24,
-  optionPaddingY: 16,
-  optionBadgeSize: 68,
-  optionBadgeGap: 20,
-  baseOptionFontSize: 54,
-  minOptionFontSize: 34,
+  sectionGap: 20,
+  optionGap: 20,
+  optionMinHeight: 132,
+  questionCardPaddingX: 34,
+  questionCardPaddingY: 32,
+  optionPaddingX: 28,
+  optionPaddingY: 22,
+  optionBadgeSize: 78,
+  optionBadgeGap: 22,
+  timerSlotHeight: 242,
+  baseOptionFontSize: 58,
+  minOptionFontSize: 36,
 } as const;
 
 export const SAFE_CONTENT_WIDTH =
@@ -36,37 +40,36 @@ export const DEFAULT_BRAND_LOGO_STATIC = "branding/safar-e-success-logo.svg";
 export const DEFAULT_VIDEO_TITLE = "भारत की नदियाँ: 5 में से कितने?";
 
 /**
- * Compact, auto-shrinking question font size so the question box stays tight
- * and long text never clips.
+ * Bold >= 64px question font for normal Shorts questions, auto-shrinking cleanly
+ * for long questions so nothing ever clips.
  */
 export function getQuestionFontSize(text: string): number {
   const len = text.trim().length;
-  if (len <= 42) return 54;
-  if (len <= 72) return 46;
-  if (len <= 115) return 40;
-  if (len <= 165) return 36;
-  if (len <= 230) return 32;
-  if (len <= 315) return 28;
-  if (len <= 420) return 25;
-  return 22;
+  if (len <= 42) return 70;
+  if (len <= 68) return 64;
+  if (len <= 100) return 54;
+  if (len <= 145) return 46;
+  if (len <= 200) return 40;
+  if (len <= 280) return 35;
+  if (len <= 380) return 30;
+  return 26;
 }
 
 export function getQuestionLineHeight(fontSize: number): number {
-  if (fontSize >= 44) return 1.3;
-  if (fontSize >= 34) return 1.33;
+  if (fontSize >= 60) return 1.28;
+  if (fontSize >= 44) return 1.32;
   return 1.35;
 }
 
 /**
- * Big, bold options (>= 52px for normal Shorts options!), auto-shrinking only
- * when an option string itself is long so nothing ever clips.
+ * Big bold options (58px for crisp short answers, auto-fitting if longer).
  */
 export function getOptionFontSize(options: string[]): number {
   const maxLen = Math.max(...options.map((o) => o.trim().length));
-  if (maxLen <= 14) return 54;
-  if (maxLen <= 22) return 52;
-  if (maxLen <= 34) return 44;
-  if (maxLen <= 52) return 38;
+  if (maxLen <= 12) return 58;
+  if (maxLen <= 20) return 54;
+  if (maxLen <= 32) return 46;
+  if (maxLen <= 48) return 40;
   return VERTICAL_LAYOUT.minOptionFontSize;
 }
 
@@ -183,17 +186,19 @@ export function checkQuestionFitOnVertical(
   for (let i = 0; i < 4; i++) {
     const lines = estimateWrappedLineCount(options[i], optionFontSize, optionTextWidth);
     const rowHeight = Math.max(
-      VERTICAL_LAYOUT.optionBadgeSize + VERTICAL_LAYOUT.optionPaddingY * 2,
+      VERTICAL_LAYOUT.optionMinHeight,
       lines * optionFontSize * 1.24 + VERTICAL_LAYOUT.optionPaddingY * 2 + 8,
     );
     totalOptionHeight += rowHeight;
     if (i < 3) totalOptionHeight += VERTICAL_LAYOUT.optionGap;
   }
 
-  // Reserve room for answer banner (96px) + brand bar (82px) + gaps
   const availableHeight =
-    SAFE_CONTENT_HEIGHT - VERTICAL_LAYOUT.brandBarHeight - 96 - VERTICAL_LAYOUT.sectionGap * 3;
-  const maxQuestionCardHeight = Math.max(220, availableHeight - totalOptionHeight - 16);
+    SAFE_CONTENT_HEIGHT -
+    VERTICAL_LAYOUT.brandBarHeight -
+    VERTICAL_LAYOUT.timerSlotHeight -
+    VERTICAL_LAYOUT.sectionGap * 3;
+  const maxQuestionCardHeight = Math.max(280, availableHeight - totalOptionHeight - 20);
 
   const questionTextWidth = SAFE_CONTENT_WIDTH - VERTICAL_LAYOUT.questionCardPaddingX * 2 - 8;
   const questionLines = estimateWrappedLineCount(question, questionFontSize, questionTextWidth);

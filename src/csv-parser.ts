@@ -13,17 +13,17 @@ import {
 } from "../remotion/types";
 
 export const DEFAULT_INTRO_TEXT =
-  "आज का चैलेंज! देखते हैं 5 में से कितने सही जवाब देते हो?";
+  "नमस्कार दोस्तों! Safar e Success में आपका स्वागत है। आज भारत की नदियों पर 5 सवाल हैं। देखते हैं आप कितने सही करते हैं!";
 
 export const DEFAULT_OUTRO_TEXT =
-  "कितने सही हुए? कमेंट में लिखो और सब्सक्राइब करो!";
+  "आपके 5 में से कितने सही हुए? Comment में ज़रूर बताइए। ऐसे और quiz के लिए Safar e Success को follow करें!";
 
 export const DEFAULT_RIVERS_CSV = `Question,A,B,C,D,Answer
-भारत की सबसे लंबी नदी कौन सी है?,यमुना,गंगा,गोदावरी,ब्रह्मपुत्र,B
-दक्षिण भारत की गंगा किसे कहा जाता है?,कृष्णा,कावेरी,गोदावरी,नर्मदा,C
-कौन सी नदी पश्चिम की ओर बहकर अरब सागर में मिलती है?,महानदी,नर्मदा,कृष्णा,कावेरी,B
-बिहार का शोक किस नदी को कहा जाता है?,गंडक,सोन,कोसी,घाघरा,C
-विश्व का सबसे बड़ा नदी द्वीप माजुली किस नदी पर स्थित है?,गंगा,ब्रह्मपुत्र,सिंधु,सतलुज,B`;
+गंगा की सबसे लंबी सहायक नदी कौन सी है?,सोन,यमुना,घाघरा,गंडक,B
+किस नदी को दक्षिण गंगा कहा जाता है?,कृष्णा,कावेरी,गोदावरी,महानदी,C
+इनमें से कौन सी नदी अरब सागर में गिरती है?,नर्मदा,गोदावरी,कृष्णा,कावेरी,A
+हीराकुंड बाँध किस नदी पर बना है?,दामोदर,सतलुज,नर्मदा,महानदी,D
+तिब्बत में ब्रह्मपुत्र नदी को किस नाम से जाना जाता है?,पद्मा,सांगपो,मेघना,जमुना,B`;
 
 export const DEFAULT_STAGE2_CSV = DEFAULT_RIVERS_CSV;
 
@@ -295,6 +295,7 @@ export function buildPreviewVideoProps({
   outroText,
   questions,
   readOptions,
+  speakQuestionNumber = false,
   voicePresets,
 }: {
   titleText?: string;
@@ -304,6 +305,7 @@ export function buildPreviewVideoProps({
   outroText: string;
   questions: QuizQuestionInput[];
   readOptions: boolean;
+  speakQuestionNumber?: boolean;
   voicePresets: VoicePresets;
 }): QuizVideoProps {
   const FPS = 30;
@@ -341,10 +343,14 @@ export function buildPreviewVideoProps({
     const correctText = q.options[answerIndex];
     let rel = 0;
 
-    const qNumSec = estimateSec(`प्रश्न ${idx + 1}`, voicePresets.options.rate, 0.55);
-    const qNumDur = toFrames(qNumSec);
+    let qNumSec = 0;
+    let qNumDur = 0;
     const qNumStart = rel;
-    rel += qNumDur + toFrames(0.06);
+    if (speakQuestionNumber) {
+      qNumSec = estimateSec(`प्रश्न ${idx + 1}`, voicePresets.options.rate, 0.55);
+      qNumDur = toFrames(qNumSec);
+      rel += qNumDur + toFrames(0.06);
+    }
 
     const qSec = estimateSec(q.question, voicePresets.question.rate, 1.4);
     const qDur = toFrames(qSec);

@@ -86,6 +86,7 @@ export type QuizVideoProps = {
   width: number;
   height: number;
   readOptions: boolean;
+  speakQuestionNumber?: boolean;
   totalDurationFrames: number;
   tickSoundFile: string;
   dingSoundFile: string;

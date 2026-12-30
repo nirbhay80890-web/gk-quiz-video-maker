@@ -109,6 +109,7 @@ export const renderVideo = async ({
   outroText = "",
   questions,
   readOptions = true,
+  speakQuestionNumber = false,
   voicePresets = DEFAULT_VOICE_PRESETS,
   allowSilentFallback = false,
   onUpdate,
@@ -124,6 +125,7 @@ export const renderVideo = async ({
   outroText?: string;
   questions: QuizQuestionInput[];
   readOptions?: boolean;
+  speakQuestionNumber?: boolean;
   voicePresets?: VoicePresets;
   allowSilentFallback?: boolean;
   onUpdate?: (update: RenderUpdate) => void;
@@ -168,6 +170,7 @@ export const renderVideo = async ({
       isPackaged,
       projectRoot,
       readOptions,
+      speakQuestionNumber,
       voicePresets,
       allowSilentFallback,
       onStatus: (message) => onUpdate?.({type: "status", message}),

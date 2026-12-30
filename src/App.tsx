@@ -73,6 +73,7 @@ export const App: React.FC = () => {
   const [voicePresets, setVoicePresets] = useState<VoicePresets>(cloneDefaultPresets);
   const [showVoiceSliders, setShowVoiceSliders] = useState(true);
   const [readOptions, setReadOptions] = useState(true);
+  const [speakQuestionNumber, setSpeakQuestionNumber] = useState(false);
   const [fileNotice, setFileNotice] = useState<string | null>(null);
 
   const [isRendering, setIsRendering] = useState(false);
@@ -117,6 +118,7 @@ export const App: React.FC = () => {
       outroText,
       questions: safeQuestions,
       readOptions,
+      speakQuestionNumber,
       voicePresets,
     });
   }, [
@@ -127,6 +129,7 @@ export const App: React.FC = () => {
     outroText,
     parsed.questions,
     readOptions,
+    speakQuestionNumber,
     voicePresets,
   ]);
 
@@ -240,6 +243,7 @@ export const App: React.FC = () => {
         outroText,
         questions: parsed.questions,
         readOptions,
+        speakQuestionNumber,
         voicePresets,
       });
 
@@ -278,7 +282,7 @@ export const App: React.FC = () => {
               GK Quiz Video Maker
             </h1>
             <span className="rounded-full bg-amber-500/20 border border-amber-400/40 px-2.5 py-0.5 text-xs font-bold text-amber-300">
-              हिस्सा 1 · v0.3.0
+              हिस्सा 1 · v0.3.1
             </span>
           </div>
           <p className="text-xs text-slate-400 mt-0.5">
@@ -512,7 +516,7 @@ export const App: React.FC = () => {
                 </button>
               </div>
 
-              <div className="flex items-center gap-3">
+              <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
                   onClick={() => setVoicePresets(cloneDefaultPresets())}
@@ -520,6 +524,26 @@ export const App: React.FC = () => {
                 >
                   Default वापस करें
                 </button>
+                <div className="flex items-center gap-2 bg-slate-950/70 border border-slate-800 rounded-lg px-2.5 py-1">
+                  <span className="text-[11px] font-bold text-slate-200">
+                    &quot;प्रश्न 1&quot; बोलें
+                  </span>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={speakQuestionNumber}
+                    onClick={() => setSpeakQuestionNumber((v) => !v)}
+                    className={`relative w-10 h-5 rounded-full cursor-pointer ${
+                      speakQuestionNumber ? "bg-emerald-500" : "bg-slate-700"
+                    }`}
+                  >
+                    <span
+                      className={`block w-3.5 h-3.5 rounded-full bg-white absolute top-[3px] ${
+                        speakQuestionNumber ? "left-[22px]" : "left-[3px]"
+                      }`}
+                    />
+                  </button>
+                </div>
                 <div className="flex items-center gap-2 bg-slate-950/70 border border-slate-800 rounded-lg px-2.5 py-1">
                   <span className="text-[11px] font-bold text-slate-200">
                     Options पढ़ना

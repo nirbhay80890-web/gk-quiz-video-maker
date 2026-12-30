@@ -138,6 +138,7 @@ export async function prepareQuizVideoJob({
   isPackaged,
   projectRoot,
   readOptions = true,
+  speakQuestionNumber = false,
   voice = DEFAULT_HINDI_VOICE,
   voicePresets = DEFAULT_VOICE_PRESETS,
   allowSilentFallback = false,
@@ -153,6 +154,7 @@ export async function prepareQuizVideoJob({
   isPackaged: boolean;
   projectRoot: string;
   readOptions?: boolean;
+  speakQuestionNumber?: boolean;
   voice?: string;
   voicePresets?: VoicePresets;
   allowSilentFallback?: boolean;
@@ -180,7 +182,7 @@ export async function prepareQuizVideoJob({
   try {
     const cleanIntro = introText.trim();
     const cleanOutro = outroText.trim();
-    const clipsPerQuestion = readOptions ? 7 : 3;
+    const clipsPerQuestion = (speakQuestionNumber ? 1 : 0) + (readOptions ? 4 : 0) + 2;
     const totalClips =
       (cleanIntro ? 1 : 0) +
       questions.length * clipsPerQuestion +
@@ -302,17 +304,22 @@ export async function prepareQuizVideoJob({
       const correctOptionText = q.options[answerIndex];
 
       let relCursor = 0;
+      const emptyClip: AudioClipTiming = {src: "", durationSec: 0, words: []};
 
-      // 1. Short snappy "प्रश्न 1"
-      const qNumAudio = await makeClip({
-        fileId: `q${index}-num`,
-        spokenText: `प्रश्न ${index}`,
-        prosody: voicePresets.options,
-        fallbackDurationSec: 0.65,
-      });
+      // 1. Optional "प्रश्न 1" (OFF by default so question speaks immediately!)
+      let qNumAudio: AudioClipTiming = emptyClip;
       const qNumStartFrame = relCursor;
-      const qNumDurationFrames = toFrames(qNumAudio.durationSec);
-      relCursor += qNumDurationFrames + toFrames(GAP_AFTER_QNUM_SEC);
+      let qNumDurationFrames = 0;
+      if (speakQuestionNumber) {
+        qNumAudio = await makeClip({
+          fileId: `q${index}-num`,
+          spokenText: `प्रश्न ${index}`,
+          prosody: voicePresets.options,
+          fallbackDurationSec: 0.65,
+        });
+        qNumDurationFrames = toFrames(qNumAudio.durationSec);
+        relCursor += qNumDurationFrames + toFrames(GAP_AFTER_QNUM_SEC);
+      }
 
       // 2. Question text (with word boundaries!)
       const questionAudio = await makeClip({
@@ -329,7 +336,6 @@ export async function prepareQuizVideoJob({
       // 3. Options A..D (separate crisp clips, each slides in when spoken!)
       const optionStartFrames: [number, number, number, number] = [0, 0, 0, 0];
       const optionDurationFrames: [number, number, number, number] = [1, 1, 1, 1];
-      const emptyClip: AudioClipTiming = {src: "", durationSec: 0, words: []};
       const optionAudios: [
         AudioClipTiming,
         AudioClipTiming,

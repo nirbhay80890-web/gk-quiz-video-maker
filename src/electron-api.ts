@@ -18,6 +18,7 @@ export type RenderRequest = {
   outroText: string;
   questions: QuizQuestionInput[];
   readOptions: boolean;
+  speakQuestionNumber: boolean;
   voicePresets: VoicePresets;
 };
 

@@ -369,31 +369,31 @@ const WordSyncedText: React.FC<{
     >
       {tokens.map((tok, i) => {
         const hasStarted =
-          (revealAllWhenDone && !isSpeechActive && relativeSec > 0) ||
-          relativeSec >= tok.startSec - 0.04;
+          (revealAllWhenDone && !isSpeechActive && relativeSec >= 0) ||
+          relativeSec >= tok.startSec - 0.05;
 
         const revealFrames = hasStarted
-          ? Math.max(0, (relativeSec - (tok.startSec - 0.04)) * fps)
+          ? Math.max(0, (relativeSec - (tok.startSec - 0.05)) * fps)
           : 0;
         const wordOpacity =
-          revealAllWhenDone && !isSpeechActive && relativeSec > 0
+          revealAllWhenDone && !isSpeechActive && relativeSec >= 0
             ? 1
             : hasStarted
-              ? interpolate(revealFrames, [0, 4], [0.05, 1], {
+              ? interpolate(revealFrames, [0, 3], [0.55, 1], {
                   extrapolateLeft: "clamp",
                   extrapolateRight: "clamp",
                 })
-              : 0;
+              : 0.45;
         const wordTranslateY =
-          revealAllWhenDone && !isSpeechActive && relativeSec > 0
+          revealAllWhenDone && !isSpeechActive && relativeSec >= 0
             ? 0
             : hasStarted
-              ? interpolate(revealFrames, [0, 5], [10, 0], {
+              ? interpolate(revealFrames, [0, 4], [5, 0], {
                   extrapolateLeft: "clamp",
                   extrapolateRight: "clamp",
                   easing: Easing.out(Easing.cubic),
                 })
-              : 10;
+              : 0;
 
         const isActive = i === activeWordIndex;
         const activePop = isActive ? 1.07 : 1;
@@ -791,7 +791,7 @@ const QuestionScene: React.FC<{
     frame >= question.questionStartFrame &&
     frame <= question.questionStartFrame + question.questionDurationFrames + 4;
 
-  const ringRadius = 92;
+  const ringRadius = 100;
   const ringCircumference = 2 * Math.PI * ringRadius;
   const ringDashOffset = ringCircumference * countdownProgress;
 
@@ -827,7 +827,7 @@ const QuestionScene: React.FC<{
       }}
     >
       {/* Audio Tracks */}
-      {!isPreview && question.qNumAudio.src ? (
+      {!isPreview && question.qNumDurationFrames > 0 && question.qNumAudio.src ? (
         <Sequence
           from={question.qNumStartFrame}
           durationInFrames={question.qNumDurationFrames + 2}
@@ -917,30 +917,30 @@ const QuestionScene: React.FC<{
         progressPct={overallProgressPct}
       />
 
-      {/* Main Content: Compact Question Box + Big >=52px Options */}
+      {/* Main Content: fills ALL space smoothly between Header & bottom Timer/Answer slot! */}
       <div
         style={{
           flex: 1,
           minHeight: 0,
           display: "flex",
           flexDirection: "column",
-          justifyContent: "center",
+          justifyContent: "space-between",
           gap: 24,
         }}
       >
-        {/* Compact Question Card with Word-Synced Reveal & Highlight */}
+        {/* Spacious >= 64px Question Card (fills remaining vertical room cleanly!) */}
         <div
           style={{
-            flexShrink: 0,
-            maxHeight: 455,
+            flex: 1,
+            minHeight: 300,
             background:
               "linear-gradient(160deg, rgba(255,255,255,0.98) 0%, rgba(241,245,249,0.96) 100%)",
             color: "#0f172a",
-            borderRadius: 28,
+            borderRadius: 32,
             padding: `${VERTICAL_LAYOUT.questionCardPaddingY}px ${VERTICAL_LAYOUT.questionCardPaddingX}px`,
             boxShadow:
-              "0 18px 46px rgba(0, 0, 0, 0.40), inset 0 2px 0 rgba(255,255,255,0.9)",
-            border: "4px solid rgba(251, 191, 36, 0.78)",
+              "0 20px 52px rgba(0, 0, 0, 0.42), inset 0 2px 0 rgba(255,255,255,0.9)",
+            border: "5px solid rgba(251, 191, 36, 0.80)",
             display: "flex",
             alignItems: "center",
             justifyContent: "center",
@@ -954,7 +954,7 @@ const QuestionScene: React.FC<{
             isSpeechActive={qIsSpeaking}
             fontSize={qFontSize}
             lineHeight={qLineHeight}
-            textAlign={qFontSize >= 44 ? "center" : "left"}
+            textAlign={qFontSize >= 46 ? "center" : "left"}
             baseColor="#0f172a"
             highlightBg="#fde047"
             highlightColor="#111827"
@@ -962,7 +962,7 @@ const QuestionScene: React.FC<{
           />
         </div>
 
-        {/* Big Options Stack (>= 52px!) — each slides in right as it's spoken */}
+        {/* Tall Bold Options Stack (minHeight: 132px each, 54-58px text!) */}
         <div
           style={{
             display: "flex",
@@ -978,8 +978,6 @@ const QuestionScene: React.FC<{
             const showAsCorrect = isRevealed && isCorrect;
             const showAsDimmed = isRevealed && !isCorrect;
 
-            // Slide-in timing: synced to option audio start when readOptions=true;
-            // otherwise quick staggered cascade when question starts.
             const slideStartFrame = readOptions
               ? question.optionStartFrames[idx]
               : question.questionStartFrame + idx * 6;
@@ -1007,20 +1005,20 @@ const QuestionScene: React.FC<{
             const bg = showAsCorrect
               ? "linear-gradient(135deg, #059669 0%, #10b981 100%)"
               : isReadingNow
-                ? "linear-gradient(135deg, rgba(251, 191, 36, 0.34) 0%, rgba(245, 158, 11, 0.22) 100%)"
-                : "rgba(15, 23, 42, 0.80)";
+                ? "linear-gradient(135deg, rgba(251, 191, 36, 0.36) 0%, rgba(245, 158, 11, 0.24) 100%)"
+                : "rgba(15, 23, 42, 0.84)";
 
             const borderColor = showAsCorrect
               ? "#a7f3d0"
               : isReadingNow
                 ? "#fbbf24"
-                : "rgba(148, 163, 184, 0.42)";
+                : "rgba(148, 163, 184, 0.44)";
 
             const badgeBg = showAsCorrect
               ? "#ffffff"
               : isReadingNow
                 ? "#fbbf24"
-                : "rgba(255, 255, 255, 0.14)";
+                : "rgba(255, 255, 255, 0.16)";
 
             const badgeColor = showAsCorrect
               ? "#047857"
@@ -1031,8 +1029,8 @@ const QuestionScene: React.FC<{
             const boxShadow = showAsCorrect
               ? "0 16px 40px rgba(16, 185, 129, 0.62)"
               : isReadingNow
-                ? "0 12px 32px rgba(251, 191, 36, 0.44)"
-                : "0 8px 22px rgba(0, 0, 0, 0.28)";
+                ? "0 12px 34px rgba(251, 191, 36, 0.46)"
+                : "0 10px 26px rgba(0, 0, 0, 0.32)";
 
             const finalOpacity = appearOpacity * (showAsDimmed ? 0.34 : 1);
 
@@ -1040,11 +1038,12 @@ const QuestionScene: React.FC<{
               <div
                 key={letter}
                 style={{
+                  minHeight: VERTICAL_LAYOUT.optionMinHeight,
                   display: "flex",
                   alignItems: "center",
                   gap: VERTICAL_LAYOUT.optionBadgeGap,
                   padding: `${VERTICAL_LAYOUT.optionPaddingY}px ${VERTICAL_LAYOUT.optionPaddingX}px`,
-                  borderRadius: 24,
+                  borderRadius: 28,
                   background: bg,
                   border: `4px solid ${borderColor}`,
                   boxShadow,
@@ -1064,7 +1063,7 @@ const QuestionScene: React.FC<{
                     display: "flex",
                     alignItems: "center",
                     justifyContent: "center",
-                    fontSize: 38,
+                    fontSize: 42,
                     fontWeight: 800,
                   }}
                 >
@@ -1088,10 +1087,10 @@ const QuestionScene: React.FC<{
         </div>
       </div>
 
-      {/* Bottom safe-zone slot: BIG circular countdown timer OR answer bar (NO overlap with options, NO "ध्यान से सुनिए"!) */}
+      {/* Dedicated slot RIGHT BELOW Option D (above bottom 20% safe zone): BIG 236px Timer OR Answer Bar! */}
       <div
         style={{
-          height: 215,
+          height: VERTICAL_LAYOUT.timerSlotHeight,
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
@@ -1105,11 +1104,11 @@ const QuestionScene: React.FC<{
               alignItems: "center",
               justifyContent: "center",
               width: "100%",
-              padding: "18px 28px",
-              borderRadius: 24,
+              padding: "26px 32px",
+              borderRadius: 28,
               background: "linear-gradient(135deg, #047857 0%, #10b981 100%)",
-              border: "3px solid #a7f3d0",
-              boxShadow: "0 14px 36px rgba(16, 185, 129, 0.5)",
+              border: "4px solid #a7f3d0",
+              boxShadow: "0 16px 40px rgba(16, 185, 129, 0.55)",
               textAlign: "center",
               transform: `scale(${interpolate(revealSpring, [0, 1], [0.85, 1])})`,
               opacity: interpolate(revealSpring, [0, 1], [0, 1]),
@@ -1129,13 +1128,13 @@ const QuestionScene: React.FC<{
         ) : isInCountdown ? (
           <div
             style={{
-              width: 204,
-              height: 204,
+              width: 236,
+              height: 236,
               borderRadius: "50%",
-              background: "rgba(9, 14, 26, 0.90)",
-              border: "4px solid rgba(251, 191, 36, 0.55)",
+              background: "rgba(9, 14, 26, 0.92)",
+              border: "5px solid rgba(251, 191, 36, 0.6)",
               boxShadow:
-                "0 20px 54px rgba(0, 0, 0, 0.65), 0 0 42px rgba(251, 191, 36, 0.34)",
+                "0 22px 58px rgba(0, 0, 0, 0.68), 0 0 48px rgba(251, 191, 36, 0.40)",
               display: "flex",
               alignItems: "center",
               justifyContent: "center",
@@ -1144,8 +1143,8 @@ const QuestionScene: React.FC<{
             }}
           >
             <svg
-              width="186"
-              height="186"
+              width="216"
+              height="216"
               viewBox="0 0 224 224"
               style={{transform: "rotate(-90deg)", position: "absolute"}}
             >
@@ -1154,7 +1153,7 @@ const QuestionScene: React.FC<{
                 cy="112"
                 r={ringRadius}
                 stroke="rgba(255,255,255,0.16)"
-                strokeWidth="17"
+                strokeWidth="18"
                 fill="none"
               />
               <circle
@@ -1162,7 +1161,7 @@ const QuestionScene: React.FC<{
                 cy="112"
                 r={ringRadius}
                 stroke="#fbbf24"
-                strokeWidth="17"
+                strokeWidth="18"
                 fill="none"
                 strokeLinecap="round"
                 strokeDasharray={ringCircumference}
@@ -1171,10 +1170,10 @@ const QuestionScene: React.FC<{
             </svg>
             <div
               style={{
-                fontSize: 102,
+                fontSize: 118,
                 fontWeight: 800,
                 color: "#fde047",
-                textShadow: "0 6px 24px rgba(251, 191, 36, 0.55)",
+                textShadow: "0 6px 26px rgba(251, 191, 36, 0.6)",
                 transform: `scale(${numberPulse})`,
                 lineHeight: 1,
               }}

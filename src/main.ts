@@ -329,6 +329,7 @@ ipcMain.handle(
       outroText: input.outroText ?? "",
       questions: input.questions,
       readOptions: input.readOptions ?? true,
+      speakQuestionNumber: input.speakQuestionNumber ?? false,
       voicePresets: input.voicePresets,
       onUpdate: sendRenderUpdate,
       cancelSignal,
