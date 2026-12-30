@@ -101,7 +101,7 @@ jobs:
 
           Write-Host "=== FINAL MP4 LOUDNESS (ffmpeg loudnorm) ==="
           $ffmpeg = (Resolve-Path "out\GKQuizVideoMaker-win32-x64\resources\app.asar.unpacked\node_modules\@remotion\compositor-win32-x64-msvc\ffmpeg.exe").Path
-          & $ffmpeg -hide_banner -i $outVideo -af "loudnorm=I=-14:TP=-1.2:LRA=11:print_format=json" -f null - 2>&1 | Select-String -Pattern "input_i|input_tp|input_lra"
+          & $ffmpeg -hide_banner -i $outVideo -vn -af "loudnorm=I=-14:TP=-1.2:LRA=11:print_format=json" -f null - 2>&1 | Select-String -Pattern "input_i|input_tp|input_lra"
 
           Copy-Item $outVideo "stage2-integration-test.mp4"
 
