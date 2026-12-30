@@ -99,13 +99,17 @@ jobs:
           Write-Host "=== FFPROBE ==="
           & $ffprobe -v error -show_entries stream=codec_type,codec_name,width,height,duration -show_entries format=duration,size -of default=noprint_wrappers=1 $outVideo
 
-          Copy-Item $outVideo "stage1-integration-test.mp4"
+          Write-Host "=== FINAL MP4 LOUDNESS (ffmpeg loudnorm) ==="
+          $ffmpeg = (Resolve-Path "out\GKQuizVideoMaker-win32-x64\resources\app.asar.unpacked\node_modules\@remotion\compositor-win32-x64-msvc\ffmpeg.exe").Path
+          & $ffmpeg -hide_banner -i $outVideo -af "loudnorm=I=-14:TP=-1.2:LRA=11:print_format=json" -f null - 2>&1 | Select-String -Pattern "input_i|input_tp|input_lra"
+
+          Copy-Item $outVideo "stage2-integration-test.mp4"
 
       - name: Upload integration test video artifact
         uses: actions/upload-artifact@v4
         with:
-          name: stage1-integration-test-video
-          path: stage1-integration-test.mp4
+          name: stage2-integration-test-video
+          path: stage2-integration-test.mp4
           retention-days: 14
 
       - name: Locate Setup.exe installer
@@ -128,7 +132,7 @@ jobs:
           if ("${{ github.ref }}" -like "refs/tags/*") {
             $tag = "${{ github.ref_name }}"
           } else {
-            $tag = "stage-1-v0.1.0"
+            $tag = "stage-2-v0.2.0"
           }
           Write-Host "Release tag: $tag"
           "tag=$tag" >> $env:GITHUB_OUTPUT
@@ -137,12 +141,12 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.release_tag.outputs.tag }}
-          name: "GK Quiz Video Maker — Stage 1 (${{ steps.release_tag.outputs.tag }})"
+          name: "GK Quiz Video Maker — Stage 2 (${{ steps.release_tag.outputs.tag }})"
           body: |
-            Windows x64 installer (runs on Windows 11 x64 and Snapdragon ARM64 via emulation).
+            Windows x64 installer **v0.2.0** (runs on Windows 11 x64 and Snapdragon ARM64 via emulation).
 
             - File size: ${{ steps.installer.outputs.size_mb }} MB
-            - Includes bundled Chrome Headless Shell, Remotion compositor/ffmpeg, Noto Sans Devanagari Hindi fonts, and generated tick/ding sounds.
+            - Includes Intro/Outro form, UTF-8 BOM CSV & Google Sheets TSV import, Hindi validation errors & fit warnings, live in-app 9:16 preview, >=40px question / 44px option layout, full answer text bar, 1.5s hold after last answer, and final two-pass -14 LUFS loudness normalization.
             - Verified with `--integration-render-test` on Windows x64 after packaging.
           draft: false
           prerelease: true

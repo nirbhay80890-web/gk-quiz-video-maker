@@ -1,0 +1,403 @@
+import {checkQuestionFitOnVertical} from "../remotion/layout";
+import type {OptionLetter, QuizQuestionInput} from "../remotion/types";
+
+export const DEFAULT_INTRO_TEXT =
+  "नमस्कार दोस्तों! आज के जीके क्विज़ में आपका स्वागत है। आइए देखते हैं आप कितने सवालों के सही जवाब देते हैं!";
+
+export const DEFAULT_OUTRO_TEXT =
+  "वीडियो पसंद आया हो तो लाइक करें और चैनल को सब्सक्राइब करना न भूलें!";
+
+export const DEFAULT_STAGE2_CSV = `Question,A,B,C,D,Answer
+भारत का राष्ट्रीय पशु कौन सा है?,शेर,बाघ,हाथी,मोर,B
+"भारतीय संविधान की किस अनुसूची के अंतर्गत केंद्र और राज्यों के बीच विधायी शक्तियों का विस्तृत विभाजन संघ सूची, राज्य सूची और समवर्ती सूची के रूप में किया गया है, तथा वर्ष 1950 में संविधान लागू होने के समय इस अनुसूची में मूल रूप से कितने विषय संघ सूची में शामिल थे और बाद के संशोधनों में इसका ऐतिहासिक महत्व किस प्रकार बढ़ा?",पाँचवीं अनुसूची (87 विषय),सातवीं अनुसूची (97 विषय),आठवीं अनुसूची (66 विषय),ग्यारहवीं अनुसूची (47 विषय),B`;
+
+export type QuestionWarning = {
+  questionIndex: number; // 1-based
+  lineNumber: number;
+  message: string;
+};
+
+export type ParseQuizResult = {
+  questions: QuizQuestionInput[];
+  errors: string[];
+  warnings: QuestionWarning[];
+  detectedDelimiter: "comma" | "tab";
+};
+
+const VALID_ANSWERS = new Set<OptionLetter>(["A", "B", "C", "D"]);
+
+function stripBom(raw: string): string {
+  return raw.startsWith("\uFEFF") ? raw.slice(1) : raw;
+}
+
+/**
+ * Full RFC 4180 parser supporting quoted fields, embedded commas, escaped quotes (""),
+ * embedded newlines inside quotes, CRLF/LF, and tab delimiter (Google Sheets paste).
+ */
+function parseDelimitedRows(
+  text: string,
+  delimiter: "," | "\t",
+): {rows: {fields: string[]; lineNumber: number}[]; error: string | null} {
+  const rows: {fields: string[]; lineNumber: number}[] = [];
+  let fields: string[] = [];
+  let current = "";
+  let inQuotes = false;
+  let lineNumber = 1;
+  let rowStartLine = 1;
+
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+
+    if (inQuotes) {
+      if (ch === '"') {
+        if (text[i + 1] === '"') {
+          current += '"';
+          i += 1;
+        } else {
+          inQuotes = false;
+        }
+      } else {
+        if (ch === "\n") lineNumber += 1;
+        current += ch;
+      }
+      continue;
+    }
+
+    if (ch === '"' && current.trim() === "") {
+      inQuotes = true;
+      current = "";
+    } else if (ch === delimiter) {
+      fields.push(current.trim());
+      current = "";
+    } else if (ch === "\r" && text[i + 1] === "\n") {
+      fields.push(current.trim());
+      rows.push({fields, lineNumber: rowStartLine});
+      fields = [];
+      current = "";
+      i += 1;
+      lineNumber += 1;
+      rowStartLine = lineNumber;
+    } else if (ch === "\n" || ch === "\r") {
+      fields.push(current.trim());
+      rows.push({fields, lineNumber: rowStartLine});
+      fields = [];
+      current = "";
+      lineNumber += 1;
+      rowStartLine = lineNumber;
+    } else {
+      current += ch;
+    }
+  }
+
+  if (inQuotes) {
+    return {
+      rows,
+      error: `पंक्ति ${rowStartLine}: बंद होने वाला quote (") छूट गया है।`,
+    };
+  }
+
+  if (current.length > 0 || fields.length > 0) {
+    fields.push(current.trim());
+    rows.push({fields, lineNumber: rowStartLine});
+  }
+
+  return {rows, error: null};
+}
+
+function detectDelimiter(text: string): "," | "\t" {
+  const firstNonEmpty = text
+    .split(/\r?\n/)
+    .find((line) => line.trim().length > 0) ?? "";
+
+  if (firstNonEmpty.includes("\t")) {
+    return "\t";
+  }
+  return ",";
+}
+
+function isHeaderRow(fields: string[]): boolean {
+  if (fields.length < 6) return false;
+  const f0 = fields[0].toLowerCase();
+  const f1 = fields[1].toLowerCase();
+  const f5 = fields[5].toLowerCase();
+  const qHeader = f0 === "question" || f0 === "q" || f0 === "सवाल" || f0 === "प्रश्न";
+  const aHeader = f1 === "a" || f1 === "option a" || f1 === "opt a" || f1 === "विकल्प a";
+  const ansHeader =
+    f5 === "answer" || f5 === "ans" || f5 === "correct" || f5 === "उत्तर" || f5 === "सही उत्तर";
+  return qHeader && (aHeader || ansHeader);
+}
+
+export function parseQuizInput(rawInput: string): ParseQuizResult {
+  const cleaned = stripBom(rawInput ?? "");
+  if (!cleaned.trim()) {
+    return {
+      questions: [],
+      errors: ["कृपया कम से कम 1 सवाल paste करें या CSV file चुनें।"],
+      warnings: [],
+      detectedDelimiter: "comma",
+    };
+  }
+
+  const delimiter = detectDelimiter(cleaned);
+  const {rows, error: parseError} = parseDelimitedRows(cleaned, delimiter);
+  const errors: string[] = [];
+  const warnings: QuestionWarning[] = [];
+  const questions: QuizQuestionInput[] = [];
+
+  if (parseError) {
+    errors.push(parseError);
+  }
+
+  // Skip completely empty rows
+  const nonEmptyRows = rows.filter((r) => r.fields.some((f) => f.trim().length > 0));
+  if (nonEmptyRows.length === 0) {
+    return {
+      questions: [],
+      errors: errors.length > 0 ? errors : ["कृपया कम से कम 1 सवाल paste करें या CSV file चुनें।"],
+      warnings: [],
+      detectedDelimiter: delimiter === "\t" ? "tab" : "comma",
+    };
+  }
+
+  let startIdx = 0;
+  if (isHeaderRow(nonEmptyRows[0].fields)) {
+    startIdx = 1;
+  }
+
+  if (startIdx >= nonEmptyRows.length) {
+    return {
+      questions: [],
+      errors: ["सिर्फ़ header पंक्ति मिली है। कृपया इसके नीचे कम से कम 1 सवाल जोड़ें।"],
+      warnings: [],
+      detectedDelimiter: delimiter === "\t" ? "tab" : "comma",
+    };
+  }
+
+  const optLabels = ["A", "B", "C", "D"] as const;
+
+  for (let i = startIdx; i < nonEmptyRows.length; i++) {
+    const row = nonEmptyRows[i];
+    const lineNo = row.lineNumber;
+    const f = row.fields;
+
+    if (f.length !== 6) {
+      errors.push(
+        `पंक्ति ${lineNo}: 6 columns चाहिए (Question, A, B, C, D, Answer), लेकिन ${f.length} मिले।${
+          delimiter === "," && f.length > 6
+            ? ' (अगर सवाल में comma है, तो उसे "..." quotes के अंदर रखें या Google Sheets से सीधा copy-paste करें।)'
+            : ""
+        }`,
+      );
+      continue;
+    }
+
+    const questionText = f[0].trim();
+    const options: [string, string, string, string] = [
+      f[1].trim(),
+      f[2].trim(),
+      f[3].trim(),
+      f[4].trim(),
+    ];
+    const rawAns = f[5].trim().toUpperCase();
+
+    let rowHasError = false;
+    if (!questionText) {
+      errors.push(`पंक्ति ${lineNo}: सवाल खाली है।`);
+      rowHasError = true;
+    }
+
+    for (let oIdx = 0; oIdx < 4; oIdx++) {
+      if (!options[oIdx]) {
+        errors.push(`पंक्ति ${lineNo}: Option ${optLabels[oIdx]} खाली है।`);
+        rowHasError = true;
+      }
+    }
+
+    if (!rawAns) {
+      errors.push(`पंक्ति ${lineNo}: सही उत्तर (Answer) खाली है — A, B, C या D लिखें।`);
+      rowHasError = true;
+    } else if (!VALID_ANSWERS.has(rawAns as OptionLetter)) {
+      errors.push(
+        `पंक्ति ${lineNo}: सही उत्तर "${f[5].trim()}" गलत है — सिर्फ़ A, B, C या D लिखें।`,
+      );
+      rowHasError = true;
+    }
+
+    if (rowHasError) {
+      continue;
+    }
+
+    const qIndex = questions.length + 1;
+    questions.push({
+      id: `q-${qIndex}-${lineNo}`,
+      question: questionText,
+      options,
+      answer: rawAns as OptionLetter,
+    });
+
+    // Non-blocking fit check at 40px question floor & 44px options on 1080x1920
+    const fit = checkQuestionFitOnVertical(questionText, options);
+    if (fit.questionMightOverflow) {
+      warnings.push({
+        questionIndex: qIndex,
+        lineNumber: lineNo,
+        message: `सवाल ${qIndex} (पंक्ति ${lineNo}) बहुत लंबा है (${questionText.length} अक्षर)। 40px पर लगभग ${fit.questionLines} पंक्तियों में आ रहा है और card से बाहर जा सकता है — इसे थोड़ा छोटा करें।`,
+      });
+    } else if (fit.longOptionLetters.length > 0) {
+      warnings.push({
+        questionIndex: qIndex,
+        lineNumber: lineNo,
+        message: `सवाल ${qIndex} (पंक्ति ${lineNo}): Option ${fit.longOptionLetters.join(", ")} 44px पर 2 से ज़्यादा पंक्तियों में जा रहा है — छोटा करने पर ज़्यादा साफ़ दिखेगा।`,
+      });
+    }
+  }
+
+  return {
+    questions,
+    errors,
+    warnings,
+    detectedDelimiter: delimiter === "\t" ? "tab" : "comma",
+  };
+}
+
+/**
+ * Build instant offline preview props for @remotion/player before TTS is synthesized.
+ */
+export function buildPreviewVideoProps({
+  introText,
+  outroText,
+  questions,
+  readOptions,
+  speechRate,
+}: {
+  introText: string;
+  outroText: string;
+  questions: QuizQuestionInput[];
+  readOptions: boolean;
+  speechRate: string;
+}) {
+  const FPS = 30;
+  const WIDTH = 1080;
+  const HEIGHT = 1920;
+
+  // Estimate speaking duration from text length and rate
+  const pctMatch = /^([+-]?\d+)%$/.exec(speechRate.trim());
+  const rateFactor = pctMatch ? Math.max(0.6, 1 + Number(pctMatch[1]) / 100) : 1.15;
+  const estimateSec = (text: string, minSec = 0.8) =>
+    Math.max(minSec, text.trim().length / (13.5 * rateFactor));
+  const toFrames = (sec: number) => Math.max(1, Math.ceil(sec * FPS));
+
+  let cursor = 0;
+  const emptyAudio = {src: "", durationSec: 0};
+
+  let intro = null;
+  const cleanIntro = introText.trim();
+  if (cleanIntro) {
+    const durFrames = toFrames(estimateSec(cleanIntro, 1.8));
+    intro = {
+      text: cleanIntro,
+      startFrame: cursor,
+      durationFrames: durFrames,
+      audio: emptyAudio,
+    };
+    cursor += durFrames + toFrames(0.18);
+  }
+
+  const preparedQuestions = questions.map((q, idx) => {
+    const answerIndex = (["A", "B", "C", "D"] as const).indexOf(q.answer);
+    let rel = 0;
+
+    const qNumDur = toFrames(estimateSec(`प्रश्न संख्या ${idx + 1}`, 0.85));
+    const qNumStart = rel;
+    rel += qNumDur + toFrames(0.1);
+
+    const qDur = toFrames(estimateSec(q.question, 1.5));
+    const qStart = rel;
+    rel += qDur + toFrames(0.14);
+
+    const optionStartFrames: [number, number, number, number] = [0, 0, 0, 0];
+    const optionDurationFrames: [number, number, number, number] = [1, 1, 1, 1];
+    if (readOptions) {
+      for (let i = 0; i < 4; i++) {
+        optionStartFrames[i] = rel;
+        const dur = toFrames(estimateSec(`${["A", "B", "C", "D"][i]}, ${q.options[i]}`, 0.75));
+        optionDurationFrames[i] = dur;
+        rel += dur + toFrames(i < 3 ? 0.08 : 0.12);
+      }
+    } else {
+      rel += toFrames(0.12);
+    }
+
+    const countdownStart = rel;
+    const countdownDur = 3 * FPS;
+    rel += countdownDur;
+
+    const answerDur = toFrames(
+      estimateSec(`सही उत्तर है ${q.answer}, ${q.options[answerIndex]}`, 1.4),
+    );
+    const answerStart = rel;
+    const isLast = idx === questions.length - 1;
+    const holdAfterAnswerFrames = toFrames(isLast ? 1.5 : 0.45);
+    rel += answerDur + holdAfterAnswerFrames;
+
+    const totalStartFrame = cursor;
+    const totalDurationFrames = rel;
+    cursor += totalDurationFrames + (isLast ? 0 : toFrames(0.12));
+
+    return {
+      index: idx + 1,
+      question: q.question,
+      options: q.options,
+      answer: q.answer,
+      answerIndex,
+      totalStartFrame,
+      totalDurationFrames,
+      qNumStartFrame: qNumStart,
+      qNumDurationFrames: qNumDur,
+      qNumAudio: emptyAudio,
+      questionStartFrame: qStart,
+      questionDurationFrames: qDur,
+      questionAudio: emptyAudio,
+      optionStartFrames,
+      optionDurationFrames,
+      optionAudios: [emptyAudio, emptyAudio, emptyAudio, emptyAudio] as [
+        {src: string; durationSec: number},
+        {src: string; durationSec: number},
+        {src: string; durationSec: number},
+        {src: string; durationSec: number},
+      ],
+      countdownStartFrame: countdownStart,
+      countdownDurationFrames: countdownDur,
+      answerStartFrame: answerStart,
+      answerDurationFrames: answerDur,
+      answerAudio: emptyAudio,
+      holdAfterAnswerFrames,
+    };
+  });
+
+  let outro = null;
+  const cleanOutro = outroText.trim();
+  if (cleanOutro) {
+    const durFrames = toFrames(estimateSec(cleanOutro, 1.8));
+    outro = {
+      text: cleanOutro,
+      startFrame: cursor,
+      durationFrames: durFrames,
+      audio: emptyAudio,
+    };
+    cursor += durFrames + toFrames(0.5);
+  }
+
+  return {
+    fps: FPS,
+    width: WIDTH,
+    height: HEIGHT,
+    readOptions,
+    totalDurationFrames: Math.max(1, cursor),
+    tickSoundFile: "sfx/tick.wav",
+    dingSoundFile: "sfx/ding.wav",
+    intro,
+    outro,
+    questions: preparedQuestions,
+  };
+}

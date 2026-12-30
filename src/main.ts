@@ -7,6 +7,7 @@ import {
   type IpcMainInvokeEvent,
 } from "electron";
 import {spawn} from "node:child_process";
+import {readFile, writeFile} from "node:fs/promises";
 import path from "node:path";
 import {makeCancelSignal} from "@remotion/renderer";
 import {
@@ -14,6 +15,8 @@ import {
   RENDER_CANCELLED_MESSAGE,
   RENDER_PROGRESS_CHANNEL,
   RENDER_VIDEO_CHANNEL,
+  SAVE_SAMPLE_CSV_CHANNEL,
+  SELECT_CSV_FILE_CHANNEL,
   SELECT_RENDER_OUTPUT_CHANNEL,
   type RenderRequest,
   type RenderResult,
@@ -35,18 +38,40 @@ function handleSquirrelEvent(): boolean {
     return false;
   }
 
+  // Normal launch right after installation
+  if (squirrelEvent === "--squirrel-firstrun") {
+    return false;
+  }
+
   const appFolder = path.resolve(process.execPath, "..");
   const rootAtomFolder = path.resolve(appFolder, "..");
   const updateDotExe = path.resolve(path.join(rootAtomFolder, "Update.exe"));
   const exeName = path.basename(process.execPath);
 
   const spawnUpdate = (args: string[]) => {
+    let exited = false;
+    const finish = () => {
+      if (exited) return;
+      exited = true;
+      app.quit();
+    };
+    const safetyTimer = setTimeout(finish, 8000);
     try {
-      spawn(updateDotExe, args, {detached: true}).on("close", () => {
-        app.quit();
+      const child = spawn(updateDotExe, args, {
+        detached: true,
+        stdio: "ignore",
+      });
+      child.on("close", () => {
+        clearTimeout(safetyTimer);
+        finish();
+      });
+      child.on("error", () => {
+        clearTimeout(safetyTimer);
+        finish();
       });
     } catch {
-      app.quit();
+      clearTimeout(safetyTimer);
+      finish();
     }
   };
 
@@ -104,11 +129,11 @@ function assertTrustedSender(event: IpcMainInvokeEvent): void {
 function createWindow(): void {
   mainWindow = new BrowserWindow({
     title: "GK Quiz Video Maker",
-    width: 1020,
-    height: 780,
-    minWidth: 820,
-    minHeight: 620,
-    backgroundColor: "#0f172a",
+    width: 1240,
+    height: 850,
+    minWidth: 960,
+    minHeight: 680,
+    backgroundColor: "#020617",
     autoHideMenuBar: true,
     webPreferences: {
       contextIsolation: true,
@@ -129,6 +154,70 @@ function createWindow(): void {
     );
   }
 }
+
+ipcMain.handle(SELECT_CSV_FILE_CHANNEL, async (event: IpcMainInvokeEvent) => {
+  assertTrustedSender(event);
+
+  const options = {
+    title: "CSV / Text file चुनें",
+    filters: [
+      {name: "CSV / TSV Files", extensions: ["csv", "tsv", "txt"]},
+      {name: "All Files", extensions: ["*"]},
+    ],
+    properties: ["openFile"] as ("openFile")[],
+  };
+  const result = mainWindow
+    ? await dialog.showOpenDialog(mainWindow, options)
+    : await dialog.showOpenDialog(options);
+
+  if (result.canceled || result.filePaths.length === 0) {
+    return {canceled: true, filePath: null, content: null};
+  }
+
+  const filePath = result.filePaths[0];
+  try {
+    const content = await readFile(filePath, "utf8");
+    return {canceled: false, filePath, content};
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    return {
+      canceled: false,
+      filePath,
+      content: null,
+      error: `File पढ़ने में दिक्कत आई: ${message}`,
+    };
+  }
+});
+
+ipcMain.handle(
+  SAVE_SAMPLE_CSV_CHANNEL,
+  async (event: IpcMainInvokeEvent, content: string) => {
+    assertTrustedSender(event);
+
+    const defaultPath = path.join(app.getPath("downloads"), "gk-quiz-sample.csv");
+    const options = {
+      title: "Sample CSV कहाँ Save करें",
+      defaultPath,
+      filters: [{name: "CSV File", extensions: ["csv"]}],
+    };
+    const result = mainWindow
+      ? await dialog.showSaveDialog(mainWindow, options)
+      : await dialog.showSaveDialog(options);
+
+    if (result.canceled || !result.filePath) {
+      return {canceled: true, outputPath: null};
+    }
+
+    // Write with UTF-8 BOM so Excel opens Hindi characters cleanly!
+    const bom = "\uFEFF";
+    await writeFile(
+      result.filePath,
+      content.startsWith(bom) ? content : bom + content,
+      "utf8",
+    );
+    return {canceled: false, outputPath: result.filePath};
+  },
+);
 
 ipcMain.handle(SELECT_RENDER_OUTPUT_CHANNEL, async (event: IpcMainInvokeEvent) => {
   assertTrustedSender(event);
@@ -184,7 +273,11 @@ ipcMain.handle(
       isPackaged: app.isPackaged,
       outputPath: input.outputPath,
       projectRoot: app.getAppPath(),
+      introText: input.introText ?? "",
+      outroText: input.outroText ?? "",
       questions: input.questions,
+      readOptions: input.readOptions ?? true,
+      speechRate: input.speechRate ?? "+15%",
       onUpdate: sendRenderUpdate,
       cancelSignal,
     });
@@ -200,13 +293,18 @@ ipcMain.handle(
       }
 
       shell.showItemInFolder(result.outputPath);
+      const lufsInfo =
+        typeof result.finalLufs === "number"
+          ? ` (आवाज़: ${result.finalLufs.toFixed(1)} LUFS)`
+          : "";
       sendRenderUpdate({
         type: "status",
-        message: `पूरा हुआ! Video save हुई: ${result.outputPath}`,
+        message: `पूरा हुआ! Video save हुई${lufsInfo}: ${result.outputPath}`,
       });
       return result;
     } catch (error) {
-      const message = error instanceof Error ? error.message : "वीडियो बनाने में दिक्कत आई।";
+      const message =
+        error instanceof Error ? error.message : "वीडियो बनाने में दिक्कत आई।";
       sendRenderUpdate({
         type: "status",
         message: `Error: ${message}`,

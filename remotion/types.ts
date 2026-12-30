@@ -12,6 +12,13 @@ export type AudioClipTiming = {
   durationSec: number;
 };
 
+export type PreparedCardSection = {
+  text: string;
+  startFrame: number;
+  durationFrames: number;
+  audio: AudioClipTiming;
+};
+
 export type PreparedQuestion = {
   index: number; // 1-based
   question: string;
@@ -40,15 +47,20 @@ export type PreparedQuestion = {
   answerStartFrame: number; // relative to question start
   answerDurationFrames: number;
   answerAudio: AudioClipTiming;
+
+  holdAfterAnswerFrames: number;
 };
 
 export type QuizVideoProps = {
   fps: number;
   width: number;
   height: number;
-  showOptions: boolean;
+  readOptions: boolean;
   totalDurationFrames: number;
   tickSoundFile: string;
   dingSoundFile: string;
+  intro: PreparedCardSection | null;
+  outro: PreparedCardSection | null;
   questions: PreparedQuestion[];
+  isPreview?: boolean;
 };

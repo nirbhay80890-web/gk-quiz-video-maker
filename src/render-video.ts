@@ -13,6 +13,7 @@ import {
   type RenderResult,
   type RenderUpdate,
 } from "./electron-api";
+import {normalizeVideoLoudnessToTarget} from "./audio-processor";
 import {getCompositorPackage} from "./compositor-package";
 import {prepareQuizVideoJob} from "./quiz-pipeline";
 import {
@@ -92,7 +93,11 @@ export const renderVideo = async ({
   isPackaged,
   outputPath,
   projectRoot,
+  introText = "",
+  outroText = "",
   questions,
+  readOptions = true,
+  speechRate = "+15%",
   allowSilentFallback = false,
   onUpdate,
   cancelSignal,
@@ -100,7 +105,11 @@ export const renderVideo = async ({
   isPackaged: boolean;
   outputPath: string;
   projectRoot: string;
+  introText?: string;
+  outroText?: string;
   questions: QuizQuestionInput[];
+  readOptions?: boolean;
+  speechRate?: string;
   allowSilentFallback?: boolean;
   onUpdate?: (update: RenderUpdate) => void;
   cancelSignal?: CancelSignal;
@@ -135,10 +144,13 @@ export const renderVideo = async ({
     });
 
     const job = await prepareQuizVideoJob({
+      introText,
+      outroText,
       questions,
       isPackaged,
       projectRoot,
-      showOptions: true,
+      readOptions,
+      rate: speechRate,
       allowSilentFallback,
       onStatus: (message) => onUpdate?.({type: "status", message}),
       onProgress: (progress) =>
@@ -242,10 +254,44 @@ export const renderVideo = async ({
       return finishCancelledRender();
     }
 
+    // Final two-pass loudness normalization directly on MP4 audio (-c:v copy) -> ~ -14.0 LUFS
+    onUpdate?.({
+      type: "status",
+      message: "पूरी video की आवाज़ -14 LUFS पर सेट हो रही है...",
+    });
+    onUpdate?.({
+      type: "progress",
+      stage: "normalizing",
+      progress: 50,
+    });
+
+    let finalLufs: number | null = null;
+    try {
+      const normResult = await normalizeVideoLoudnessToTarget({
+        ffmpegPath: job.ffmpegPath,
+        videoPath: outputPath,
+        targetI: -14.0,
+        targetTp: -1.2,
+        targetLra: 11,
+      });
+      finalLufs = normResult.afterLufs;
+      onUpdate?.({
+        type: "progress",
+        stage: "normalizing",
+        progress: 100,
+      });
+    } catch (normErr) {
+      console.warn(
+        "[render-video] Final loudness pass skipped:",
+        normErr instanceof Error ? normErr.message : String(normErr),
+      );
+    }
+
     return {
       cancelled: false,
       outputPath,
       usedSilentFallback: job.usedSilentFallback,
+      finalLufs,
     };
   } catch (error) {
     if (wasCancelled || isRenderCancelledError(error)) {

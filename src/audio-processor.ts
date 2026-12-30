@@ -1,6 +1,6 @@
-import {execFile} from "node:child_process";
+import {execFile, spawn} from "node:child_process";
 import {existsSync} from "node:fs";
-import {readFile, writeFile} from "node:fs/promises";
+import {readFile, rename, rm, writeFile} from "node:fs/promises";
 import path from "node:path";
 import {promisify} from "node:util";
 import {getCompositorPackage} from "./compositor-package";
@@ -141,8 +141,8 @@ function trimSilence(
   samples: Int16Array,
   sampleRate: number,
   thresholdDb = -40,
-  headPadMs = 25,
-  tailPadMs = 45,
+  headPadMs = 22,
+  tailPadMs = 40,
 ): Int16Array {
   if (samples.length === 0) return samples;
 
@@ -174,7 +174,6 @@ function trimSilence(
   }
 
   if (!foundStart) {
-    // Clip is effectively silent; keep a tiny slice
     return samples.slice(0, Math.min(samples.length, Math.floor(sampleRate * 0.15)));
   }
 
@@ -193,7 +192,6 @@ function trimSilence(
   const end = Math.min(samples.length, lastActive + tailPad);
   const sliced = Int16Array.from(samples.slice(start, end));
 
-  // Smooth 10ms linear fade in/out to avoid pop/click
   const fadeSamples = Math.min(
     Math.floor(sliced.length / 4),
     Math.floor(sampleRate * 0.01),
@@ -226,7 +224,6 @@ export async function processSpeechClip({
   trimmedWavPath: string;
   outputWavPath: string;
 }): Promise<{durationSec: number}> {
-  // Step 1: Decode MP3 -> mono 24kHz PCM WAV
   await execFileAsync(ffmpegPath, [
     "-y",
     "-hide_banner",
@@ -243,14 +240,12 @@ export async function processSpeechClip({
     rawWavPath,
   ]);
 
-  // Step 2: Trim leading and trailing silence purely in TypeScript
-  // (Remotion's bundled ffmpeg omits silenceremove/areverse filters.)
   const rawBuf = await readFile(rawWavPath);
   const parsed = parsePcm16Wav(rawBuf);
   const trimmedSamples = trimSilence(parsed.samples, parsed.sampleRate);
   await writeFile(trimmedWavPath, encodeMonoPcm16Wav(trimmedSamples, parsed.sampleRate));
 
-  // Step 3: Normalize speech loudness to ~ -14 LUFS using bundled ffmpeg's loudnorm
+  // Pre-normalize each individual speech clip slightly above -14 so lines stay crisp & balanced
   await execFileAsync(ffmpegPath, [
     "-y",
     "-hide_banner",
@@ -259,7 +254,7 @@ export async function processSpeechClip({
     "-i",
     trimmedWavPath,
     "-af",
-    "loudnorm=I=-14:TP=-1.5:LRA=11",
+    "loudnorm=I=-13.8:TP=-1.2:LRA=10",
     "-ac",
     "1",
     "-ar",
@@ -282,4 +277,142 @@ export async function createSilentWav(
   const samples = new Int16Array(numSamples);
   await writeFile(outputPath, encodeMonoPcm16Wav(samples, sampleRate));
   return {durationSec: numSamples / sampleRate};
+}
+
+type LoudnormStats = {
+  input_i: string;
+  input_tp: string;
+  input_lra: string;
+  input_thresh: string;
+  target_offset: string;
+};
+
+function runFfmpegCaptureStderr(ffmpegPath: string, args: string[]): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const proc = spawn(ffmpegPath, args, {
+      stdio: ["ignore", "ignore", "pipe"],
+    });
+    let stderr = "";
+    proc.stderr.on("data", (chunk: Buffer) => {
+      stderr += chunk.toString("utf8");
+    });
+    proc.on("error", reject);
+    proc.on("close", (code) => {
+      if (code === 0) {
+        resolve(stderr);
+      } else {
+        reject(new Error(`ffmpeg exited with code ${code}: ${stderr.slice(-500)}`));
+      }
+    });
+  });
+}
+
+function parseLoudnormJson(stderr: string): LoudnormStats | null {
+  const matches = stderr.match(/\{[\s\S]*?"input_i"[\s\S]*?\}/g);
+  if (!matches || matches.length === 0) return null;
+  try {
+    return JSON.parse(matches[matches.length - 1]) as LoudnormStats;
+  } catch {
+    return null;
+  }
+}
+
+export async function measureLoudnessLufs(
+  ffmpegPath: string,
+  mediaPath: string,
+): Promise<number | null> {
+  const stderr = await runFfmpegCaptureStderr(ffmpegPath, [
+    "-hide_banner",
+    "-i",
+    mediaPath,
+    "-af",
+    "loudnorm=I=-14:TP=-1.2:LRA=11:print_format=json",
+    "-f",
+    "null",
+    "-",
+  ]);
+  const stats = parseLoudnormJson(stderr);
+  if (!stats) return null;
+  const val = Number(stats.input_i);
+  return Number.isFinite(val) ? val : null;
+}
+
+/**
+ * Two-pass loudness normalization on the final rendered MP4 audio track
+ * using `-c:v copy` (no video re-encoding!) so overall video hits ~ -14.0 LUFS.
+ */
+export async function normalizeVideoLoudnessToTarget({
+  ffmpegPath,
+  videoPath,
+  targetI = -14.0,
+  targetTp = -1.2,
+  targetLra = 11,
+}: {
+  ffmpegPath: string;
+  videoPath: string;
+  targetI?: number;
+  targetTp?: number;
+  targetLra?: number;
+}): Promise<{beforeLufs: number | null; afterLufs: number | null}> {
+  const pass1Stderr = await runFfmpegCaptureStderr(ffmpegPath, [
+    "-hide_banner",
+    "-i",
+    videoPath,
+    "-af",
+    `loudnorm=I=${targetI}:TP=${targetTp}:LRA=${targetLra}:print_format=json`,
+    "-f",
+    "null",
+    "-",
+  ]);
+
+  const stats = parseLoudnormJson(pass1Stderr);
+  const beforeLufs = stats ? Number(stats.input_i) : null;
+
+  // Skip normalization only if the track is completely silent (e.g. -inf)
+  if (!stats || !Number.isFinite(beforeLufs) || (beforeLufs ?? -99) < -65) {
+    return {beforeLufs: null, afterLufs: beforeLufs};
+  }
+
+  const parsedPath = path.parse(videoPath);
+  const tempOut = path.join(parsedPath.dir, `${parsedPath.name}.norm-${Date.now()}.mp4`);
+
+  const filter =
+    `loudnorm=I=${targetI}:TP=${targetTp}:LRA=${targetLra}` +
+    `:measured_I=${stats.input_i}` +
+    `:measured_TP=${stats.input_tp}` +
+    `:measured_LRA=${stats.input_lra}` +
+    `:measured_thresh=${stats.input_thresh}` +
+    `:offset=${stats.target_offset}` +
+    `:linear=true`;
+
+  try {
+    await execFileAsync(ffmpegPath, [
+      "-y",
+      "-hide_banner",
+      "-loglevel",
+      "error",
+      "-i",
+      videoPath,
+      "-c:v",
+      "copy",
+      "-af",
+      filter,
+      "-c:a",
+      "aac",
+      "-b:a",
+      "192k",
+      "-ar",
+      "48000",
+      "-movflags",
+      "+faststart",
+      tempOut,
+    ]);
+
+    await rename(tempOut, videoPath);
+    const afterLufs = await measureLoudnessLufs(ffmpegPath, videoPath);
+    return {beforeLufs, afterLufs};
+  } catch (err) {
+    await rm(tempOut, {force: true}).catch(() => undefined);
+    throw err;
+  }
 }

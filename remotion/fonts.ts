@@ -21,7 +21,12 @@ const BUNDLED_FONTS: FontSpec[] = [
 
 export const QUIZ_FONT_FAMILY = '"Noto Sans Devanagari", "Noto Sans", sans-serif';
 
-export function ensureQuizFontsLoaded(): Promise<void> {
+export function ensureQuizFontsLoaded(isPreview = false): Promise<void> {
+  // Inside Electron's @remotion/player preview, Vite CSS already loads the bundled fonts cleanly.
+  if (isPreview) {
+    return document.fonts.ready.then(() => undefined);
+  }
+
   if (fontsLoadPromise) {
     return fontsLoadPromise;
   }

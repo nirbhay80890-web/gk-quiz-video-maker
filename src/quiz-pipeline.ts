@@ -7,6 +7,7 @@ import type {AddressInfo} from "node:net";
 import type {
   AudioClipTiming,
   OptionLetter,
+  PreparedCardSection,
   PreparedQuestion,
   QuizQuestionInput,
   QuizVideoProps,
@@ -28,13 +29,16 @@ const FPS = 30;
 const WIDTH = 1080;
 const HEIGHT = 1920;
 
+const GAP_AFTER_INTRO_SEC = 0.2;
 const GAP_AFTER_QNUM_SEC = 0.1;
 const GAP_AFTER_QUESTION_SEC = 0.14;
 const GAP_BETWEEN_OPTIONS_SEC = 0.08;
 const GAP_BEFORE_COUNTDOWN_SEC = 0.12;
 const COUNTDOWN_SEC = 3;
-const HOLD_AFTER_ANSWER_SEC = 0.45;
+const HOLD_AFTER_NORMAL_ANSWER_SEC = 0.45;
+const HOLD_AFTER_LAST_ANSWER_SEC = 1.5; // Hold 1.5s after final answer!
 const GAP_BETWEEN_QUESTIONS_SEC = 0.12;
+const HOLD_AFTER_OUTRO_SEC = 0.6;
 
 function toFrames(sec: number, fps = FPS): number {
   return Math.max(1, Math.ceil(sec * fps));
@@ -114,20 +118,24 @@ function startStaticAudioServer(dirPath: string): Promise<{
 }
 
 export async function prepareQuizVideoJob({
+  introText = "",
+  outroText = "",
   questions,
   isPackaged,
   projectRoot,
-  showOptions = true,
+  readOptions = true,
   voice = DEFAULT_HINDI_VOICE,
   rate = DEFAULT_SPEECH_RATE,
   allowSilentFallback = false,
   onStatus,
   onProgress,
 }: {
+  introText?: string;
+  outroText?: string;
   questions: QuizQuestionInput[];
   isPackaged: boolean;
   projectRoot: string;
-  showOptions?: boolean;
+  readOptions?: boolean;
   voice?: string;
   rate?: string;
   allowSilentFallback?: boolean;
@@ -135,6 +143,7 @@ export async function prepareQuizVideoJob({
   onProgress?: (percent: number) => void;
 }): Promise<{
   props: QuizVideoProps;
+  ffmpegPath: string;
   usedSilentFallback: boolean;
   cleanup: () => Promise<void>;
 }> {
@@ -152,8 +161,13 @@ export async function prepareQuizVideoJob({
   };
 
   try {
-    const clipsPerQuestion = showOptions ? 7 : 3;
-    const totalClips = questions.length * clipsPerQuestion;
+    const cleanIntro = introText.trim();
+    const cleanOutro = outroText.trim();
+    const clipsPerQuestion = readOptions ? 7 : 3;
+    const totalClips =
+      (cleanIntro ? 1 : 0) +
+      questions.length * clipsPerQuestion +
+      (cleanOutro ? 1 : 0);
     let doneClips = 0;
 
     const makeClip = async (
@@ -212,12 +226,32 @@ export async function prepareQuizVideoJob({
       }
     };
 
-    const preparedQuestions: PreparedQuestion[] = [];
     let globalCursorFrames = 0;
+
+    // Optional Intro
+    let intro: PreparedCardSection | null = null;
+    if (cleanIntro) {
+      const introAudio = await makeClip(
+        "intro",
+        cleanIntro,
+        Math.min(4.0, Math.max(1.8, cleanIntro.length / 25)),
+      );
+      const introDurFrames = toFrames(introAudio.durationSec) + toFrames(0.18);
+      intro = {
+        text: cleanIntro,
+        startFrame: globalCursorFrames,
+        durationFrames: introDurFrames,
+        audio: introAudio,
+      };
+      globalCursorFrames += introDurFrames + toFrames(GAP_AFTER_INTRO_SEC);
+    }
+
+    const preparedQuestions: PreparedQuestion[] = [];
 
     for (let qIdx = 0; qIdx < questions.length; qIdx++) {
       const q = questions[qIdx];
       const index = qIdx + 1;
+      const isLastQuestion = qIdx === questions.length - 1;
       const answerIndex = OPTION_LETTERS.indexOf(q.answer);
       const correctOptionText = q.options[answerIndex];
 
@@ -243,7 +277,7 @@ export async function prepareQuizVideoJob({
       const questionDurationFrames = toFrames(questionAudio.durationSec);
       relCursor += questionDurationFrames + toFrames(GAP_AFTER_QUESTION_SEC);
 
-      // 3. Options A..D (separate clip per option for exact highlighting)
+      // 3. Options A..D (if readOptions is ON)
       const optionStartFrames: [number, number, number, number] = [0, 0, 0, 0];
       const optionDurationFrames: [number, number, number, number] = [1, 1, 1, 1];
       const optionAudios: [
@@ -258,7 +292,7 @@ export async function prepareQuizVideoJob({
         {src: "", durationSec: 0},
       ];
 
-      if (showOptions) {
+      if (readOptions) {
         for (let i = 0; i < 4; i++) {
           const letter = OPTION_LETTERS[i];
           const optText = q.options[i];
@@ -292,7 +326,10 @@ export async function prepareQuizVideoJob({
       );
       const answerStartFrame = relCursor;
       const answerDurationFrames = toFrames(answerAudio.durationSec);
-      relCursor += answerDurationFrames + toFrames(HOLD_AFTER_ANSWER_SEC);
+      const holdAfterAnswerFrames = toFrames(
+        isLastQuestion ? HOLD_AFTER_LAST_ANSWER_SEC : HOLD_AFTER_NORMAL_ANSWER_SEC,
+      );
+      relCursor += answerDurationFrames + holdAfterAnswerFrames;
 
       const totalStartFrame = globalCursorFrames;
       const totalDurationFrames = relCursor;
@@ -319,25 +356,48 @@ export async function prepareQuizVideoJob({
         answerStartFrame,
         answerDurationFrames,
         answerAudio,
+        holdAfterAnswerFrames,
       });
 
       globalCursorFrames +=
         totalDurationFrames +
-        (qIdx < questions.length - 1 ? toFrames(GAP_BETWEEN_QUESTIONS_SEC) : 0);
+        (isLastQuestion ? 0 : toFrames(GAP_BETWEEN_QUESTIONS_SEC));
+    }
+
+    // Optional Outro (plays after the 1.5s hold following the last answer!)
+    let outro: PreparedCardSection | null = null;
+    if (cleanOutro) {
+      const outroAudio = await makeClip(
+        "outro",
+        cleanOutro,
+        Math.min(4.0, Math.max(1.8, cleanOutro.length / 25)),
+      );
+      const outroDurFrames =
+        toFrames(outroAudio.durationSec) + toFrames(HOLD_AFTER_OUTRO_SEC);
+      outro = {
+        text: cleanOutro,
+        startFrame: globalCursorFrames,
+        durationFrames: outroDurFrames,
+        audio: outroAudio,
+      };
+      globalCursorFrames += outroDurFrames;
     }
 
     const props: QuizVideoProps = {
       fps: FPS,
       width: WIDTH,
       height: HEIGHT,
-      showOptions,
+      readOptions,
       totalDurationFrames: Math.max(1, globalCursorFrames),
       tickSoundFile: "sfx/tick.wav",
       dingSoundFile: "sfx/ding.wav",
+      intro,
+      outro,
       questions: preparedQuestions,
+      isPreview: false,
     };
 
-    return {props, usedSilentFallback, cleanup};
+    return {props, ffmpegPath, usedSilentFallback, cleanup};
   } catch (err) {
     await cleanup();
     throw err;

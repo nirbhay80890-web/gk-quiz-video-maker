@@ -1,6 +1,7 @@
 import {app} from "electron";
 import {appendFileSync, writeFileSync} from "node:fs";
 import path from "node:path";
+import {DEFAULT_INTRO_TEXT, DEFAULT_OUTRO_TEXT} from "./csv-parser";
 import {renderVideo} from "./render-video";
 import {STAGE1_SAMPLE_QUESTIONS} from "./sample-questions";
 
@@ -38,14 +39,16 @@ export async function runIntegrationRenderTest(
   }
 
   try {
-    logLine(`[integration-render] starting output=${outputPath}`);
+    logLine(`[integration-render] starting Stage 2 output=${outputPath}`);
     const result = await renderVideo({
       isPackaged: app.isPackaged,
       outputPath,
       projectRoot: app.getAppPath(),
+      introText: DEFAULT_INTRO_TEXT,
+      outroText: DEFAULT_OUTRO_TEXT,
       questions: STAGE1_SAMPLE_QUESTIONS,
-      // Attempt live msedge-tts first; allow silent fallback only in automated CI render test
-      // so we clearly log whether real Hindi TTS succeeded.
+      readOptions: true,
+      speechRate: "+15%",
       allowSilentFallback: true,
       onUpdate: (update) => {
         if (update.type === "status") {
@@ -54,7 +57,7 @@ export async function runIntegrationRenderTest(
         }
 
         const pct = Math.round(update.progress);
-        if (pct % 20 === 0 || pct === 100) {
+        if (pct % 25 === 0 || pct === 100) {
           logLine(`[integration-render] ${update.stage}: ${pct}%`);
         }
       },
@@ -68,6 +71,9 @@ export async function runIntegrationRenderTest(
 
     logLine(
       `[integration-render] tts-mode: ${result.usedSilentFallback ? "SILENT_FALLBACK" : "LIVE_MSEDGE_TTS"}`,
+    );
+    logLine(
+      `[integration-render] final-lufs: ${typeof result.finalLufs === "number" ? result.finalLufs.toFixed(2) : "N/A"}`,
     );
     logLine("[integration-render] complete: " + result.outputPath);
     app.exit(0);

@@ -12,10 +12,12 @@ const defaultProps: QuizVideoProps = {
   fps: FPS,
   width: WIDTH,
   height: HEIGHT,
-  showOptions: true,
-  totalDurationFrames: 420,
+  readOptions: true,
+  totalDurationFrames: 465,
   tickSoundFile: "sfx/tick.wav",
   dingSoundFile: "sfx/ding.wav",
+  intro: null,
+  outro: null,
   questions: [
     {
       index: 1,
@@ -24,7 +26,7 @@ const defaultProps: QuizVideoProps = {
       answer: "B",
       answerIndex: 1,
       totalStartFrame: 0,
-      totalDurationFrames: 420,
+      totalDurationFrames: 465,
       qNumStartFrame: 0,
       qNumDurationFrames: 45,
       qNumAudio: emptyAudio,
@@ -39,6 +41,7 @@ const defaultProps: QuizVideoProps = {
       answerStartFrame: 384,
       answerDurationFrames: 36,
       answerAudio: emptyAudio,
+      holdAfterAnswerFrames: 45,
     },
   ],
 };

@@ -11,44 +11,137 @@ import {
   useVideoConfig,
 } from "remotion";
 import {QUIZ_FONT_FAMILY, ensureQuizFontsLoaded} from "./fonts";
-import type {OptionLetter, PreparedQuestion, QuizVideoProps} from "./types";
+import {
+  VERTICAL_LAYOUT,
+  getQuestionFontSize,
+  getQuestionLineHeight,
+} from "./layout";
+import type {
+  OptionLetter,
+  PreparedCardSection,
+  PreparedQuestion,
+  QuizVideoProps,
+} from "./types";
 
 const OPTION_LETTERS: OptionLetter[] = ["A", "B", "C", "D"];
 
-function getQuestionFontSize(text: string): number {
+function getBannerFontSize(text: string): number {
   const len = text.trim().length;
-  if (len <= 45) return 60;
-  if (len <= 80) return 52;
-  if (len <= 125) return 45;
-  if (len <= 175) return 39;
-  if (len <= 235) return 34;
-  if (len <= 310) return 30;
-  if (len <= 390) return 27;
-  return 24;
+  if (len <= 22) return 40;
+  if (len <= 34) return 35;
+  if (len <= 48) return 31;
+  return 27;
 }
 
-function getQuestionLineHeight(fontSize: number): number {
-  if (fontSize >= 48) return 1.38;
-  if (fontSize >= 36) return 1.42;
-  return 1.44;
+function getCardFontSize(text: string): number {
+  const len = text.trim().length;
+  if (len <= 60) return 58;
+  if (len <= 110) return 50;
+  if (len <= 170) return 44;
+  return 40;
 }
 
-function getOptionFontSize(options: string[]): number {
-  const maxLen = Math.max(...options.map((o) => o.trim().length));
-  if (maxLen <= 18) return 40;
-  if (maxLen <= 32) return 35;
-  if (maxLen <= 50) return 31;
-  if (maxLen <= 75) return 27;
-  return 24;
-}
+const TextCardScene: React.FC<{
+  section: PreparedCardSection;
+  badgeText: string;
+  accentGradient: string;
+  accentBorder: string;
+  isPreview: boolean;
+}> = ({section, badgeText, accentGradient, accentBorder, isPreview}) => {
+  const frame = useCurrentFrame();
+  const {fps} = useVideoConfig();
+
+  const appear = spring({
+    frame,
+    fps,
+    config: {damping: 16, stiffness: 120},
+  });
+
+  const opacity = interpolate(appear, [0, 1], [0, 1]);
+  const translateY = interpolate(appear, [0, 1], [34, 0]);
+  const fontSize = getCardFontSize(section.text);
+
+  return (
+    <AbsoluteFill
+      style={{
+        fontFamily: QUIZ_FONT_FAMILY,
+        color: "#FFFFFF",
+        paddingTop: VERTICAL_LAYOUT.paddingTop,
+        paddingLeft: VERTICAL_LAYOUT.paddingLeft,
+        paddingRight: VERTICAL_LAYOUT.paddingRight,
+        paddingBottom: VERTICAL_LAYOUT.paddingBottom,
+        display: "flex",
+        flexDirection: "column",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 36,
+      }}
+    >
+      {!isPreview && section.audio.src ? (
+        <Audio src={section.audio.src} />
+      ) : null}
+
+      <div
+        style={{
+          background: accentGradient,
+          color: "#111827",
+          padding: "16px 40px",
+          borderRadius: 999,
+          fontSize: 38,
+          fontWeight: 800,
+          boxShadow: "0 14px 36px rgba(0, 0, 0, 0.35)",
+          opacity,
+          transform: `translateY(${translateY}px)`,
+        }}
+      >
+        {badgeText}
+      </div>
+
+      <div
+        style={{
+          width: "100%",
+          background:
+            "linear-gradient(160deg, rgba(255,255,255,0.98) 0%, rgba(241,245,249,0.95) 100%)",
+          color: "#0f172a",
+          borderRadius: 36,
+          padding: "56px 44px",
+          border: `5px solid ${accentBorder}`,
+          boxShadow: "0 26px 64px rgba(0, 0, 0, 0.48)",
+          textAlign: "center",
+          opacity,
+          transform: `translateY(${translateY}px)`,
+        }}
+      >
+        <div
+          style={{
+            fontSize,
+            lineHeight: 1.4,
+            fontWeight: 800,
+            wordBreak: "break-word",
+          }}
+        >
+          {section.text}
+        </div>
+      </div>
+    </AbsoluteFill>
+  );
+};
 
 const QuestionScene: React.FC<{
   question: PreparedQuestion;
   totalQuestions: number;
-  showOptions: boolean;
+  readOptions: boolean;
   tickSoundFile: string;
   dingSoundFile: string;
-}> = ({question, totalQuestions, showOptions, tickSoundFile, dingSoundFile}) => {
+  isPreview: boolean;
+}> = ({
+  question,
+  totalQuestions,
+  readOptions,
+  tickSoundFile,
+  dingSoundFile,
+  isPreview,
+}) => {
   const frame = useCurrentFrame();
   const {fps} = useVideoConfig();
 
@@ -64,7 +157,7 @@ const QuestionScene: React.FC<{
   const isRevealed = frame >= question.answerStartFrame;
 
   const activeOptionIndex = useMemo(() => {
-    if (!showOptions) return -1;
+    if (!readOptions) return -1;
     for (let i = 0; i < 4; i++) {
       const start = question.optionStartFrames[i];
       const end = start + question.optionDurationFrames[i];
@@ -73,7 +166,7 @@ const QuestionScene: React.FC<{
       }
     }
     return -1;
-  }, [frame, question, showOptions]);
+  }, [frame, question, readOptions]);
 
   const countdownElapsed = Math.max(0, frame - question.countdownStartFrame);
   const countdownProgress = Math.min(
@@ -93,22 +186,19 @@ const QuestionScene: React.FC<{
 
   const qFontSize = getQuestionFontSize(question.question);
   const qLineHeight = getQuestionLineHeight(qFontSize);
-  const optFontSize = getOptionFontSize(question.options);
+  const optFontSize = VERTICAL_LAYOUT.optionFontSize; // 44px on 1080x1920
 
-  const questionCardTranslateY = interpolate(questionAppear, [0, 1], [28, 0]);
+  const questionCardTranslateY = interpolate(questionAppear, [0, 1], [24, 0]);
   const questionCardOpacity = interpolate(questionAppear, [0, 1], [0, 1]);
 
-  // Countdown SVG ring math
-  const ringRadius = 46;
+  const ringRadius = 40;
   const ringCircumference = 2 * Math.PI * ringRadius;
   const ringDashOffset = ringCircumference * countdownProgress;
 
-  // Ambient pulse during countdown
   const countdownPulse = isInCountdown
-    ? 1 + 0.06 * Math.sin(((countdownElapsed % fps) / fps) * Math.PI)
+    ? 1 + 0.05 * Math.sin(((countdownElapsed % fps) / fps) * Math.PI)
     : 1;
 
-  // Determine how many ticks to schedule (3 seconds -> ticks at 0, 1*fps, 2*fps)
   const tickCount = Math.max(1, Math.round(question.countdownDurationFrames / fps));
   const tickOffsets = useMemo(
     () => Array.from({length: tickCount}, (_, i) => i * fps),
@@ -120,24 +210,27 @@ const QuestionScene: React.FC<{
       Math.min(1, frame / Math.max(1, question.totalDurationFrames))) /
     Math.max(1, totalQuestions);
 
+  const correctOptionText = question.options[question.answerIndex];
+  const answerBannerLabel = `✓ सही उत्तर: ${question.answer}, ${correctOptionText}`;
+  const answerBannerFontSize = getBannerFontSize(answerBannerLabel);
+
   return (
     <AbsoluteFill
       style={{
         fontFamily: QUIZ_FONT_FAMILY,
         color: "#FFFFFF",
-        // Safe area for 9:16 Reels / YouTube Shorts:
-        // Bottom 20% empty (384px on 1920px height) + clear right side (112px)
-        paddingTop: 68,
-        paddingLeft: 56,
-        paddingRight: 112,
-        paddingBottom: 396,
+        paddingTop: VERTICAL_LAYOUT.paddingTop,
+        paddingLeft: VERTICAL_LAYOUT.paddingLeft,
+        paddingRight: VERTICAL_LAYOUT.paddingRight,
+        paddingBottom: VERTICAL_LAYOUT.paddingBottom,
         display: "flex",
         flexDirection: "column",
         justifyContent: "space-between",
+        gap: VERTICAL_LAYOUT.sectionGap,
       }}
     >
-      {/* Audio Tracks */}
-      {question.qNumAudio.src ? (
+      {/* Audio Tracks (disabled during instant offline Player editing preview) */}
+      {!isPreview && question.qNumAudio.src ? (
         <Sequence
           from={question.qNumStartFrame}
           durationInFrames={question.qNumDurationFrames + 2}
@@ -147,7 +240,7 @@ const QuestionScene: React.FC<{
         </Sequence>
       ) : null}
 
-      {question.questionAudio.src ? (
+      {!isPreview && question.questionAudio.src ? (
         <Sequence
           from={question.questionStartFrame}
           durationInFrames={question.questionDurationFrames + 2}
@@ -157,7 +250,7 @@ const QuestionScene: React.FC<{
         </Sequence>
       ) : null}
 
-      {showOptions
+      {!isPreview && readOptions
         ? question.optionAudios.map((clip, i) =>
             clip.src ? (
               <Sequence
@@ -172,26 +265,30 @@ const QuestionScene: React.FC<{
           )
         : null}
 
-      {tickOffsets.map((offset, idx) => (
+      {!isPreview
+        ? tickOffsets.map((offset, idx) => (
+            <Sequence
+              key={`tick-${idx}`}
+              from={question.countdownStartFrame + offset}
+              durationInFrames={Math.max(10, Math.round(fps * 0.4))}
+              name={`Q${question.index}-tick-${idx + 1}`}
+            >
+              <Audio src={staticFile(tickSoundFile)} volume={0.7} />
+            </Sequence>
+          ))
+        : null}
+
+      {!isPreview ? (
         <Sequence
-          key={`tick-${idx}`}
-          from={question.countdownStartFrame + offset}
-          durationInFrames={Math.max(10, Math.round(fps * 0.4))}
-          name={`Q${question.index}-tick-${idx + 1}`}
+          from={question.answerStartFrame}
+          durationInFrames={Math.max(25, Math.round(fps * 1.2))}
+          name={`Q${question.index}-ding`}
         >
-          <Audio src={staticFile(tickSoundFile)} volume={0.65} />
+          <Audio src={staticFile(dingSoundFile)} volume={0.82} />
         </Sequence>
-      ))}
+      ) : null}
 
-      <Sequence
-        from={question.answerStartFrame}
-        durationInFrames={Math.max(25, Math.round(fps * 1.2))}
-        name={`Q${question.index}-ding`}
-      >
-        <Audio src={staticFile(dingSoundFile)} volume={0.78} />
-      </Sequence>
-
-      {question.answerAudio.src ? (
+      {!isPreview && question.answerAudio.src ? (
         <Sequence
           from={question.answerStartFrame}
           durationInFrames={question.answerDurationFrames + 2}
@@ -202,7 +299,15 @@ const QuestionScene: React.FC<{
       ) : null}
 
       {/* Top Header Bar */}
-      <div style={{display: "flex", flexDirection: "column", gap: 16}}>
+      <div
+        style={{
+          height: VERTICAL_LAYOUT.headerHeight,
+          display: "flex",
+          flexDirection: "column",
+          justifyContent: "space-between",
+          flexShrink: 0,
+        }}
+      >
         <div
           style={{
             display: "flex",
@@ -214,15 +319,13 @@ const QuestionScene: React.FC<{
             style={{
               display: "inline-flex",
               alignItems: "center",
-              gap: 14,
               background: "linear-gradient(135deg, #f59e0b 0%, #f97316 100%)",
               color: "#111827",
-              padding: "14px 30px",
+              padding: "10px 28px",
               borderRadius: 999,
               fontSize: 34,
               fontWeight: 800,
-              boxShadow: "0 10px 30px rgba(245, 158, 11, 0.35)",
-              letterSpacing: "0.01em",
+              boxShadow: "0 8px 24px rgba(245, 158, 11, 0.35)",
             }}
           >
             <span>प्रश्न संख्या {question.index}</span>
@@ -231,9 +334,9 @@ const QuestionScene: React.FC<{
           <div
             style={{
               background: "rgba(255, 255, 255, 0.12)",
-              border: "2px solid rgba(255, 255, 255, 0.22)",
+              border: "2px solid rgba(255, 255, 255, 0.24)",
               borderRadius: 999,
-              padding: "10px 24px",
+              padding: "8px 22px",
               fontSize: 30,
               fontWeight: 700,
               color: "#e2e8f0",
@@ -243,11 +346,10 @@ const QuestionScene: React.FC<{
           </div>
         </div>
 
-        {/* Thin Progress Bar */}
         <div
           style={{
             width: "100%",
-            height: 10,
+            height: 9,
             borderRadius: 999,
             background: "rgba(255, 255, 255, 0.14)",
             overflow: "hidden",
@@ -264,44 +366,44 @@ const QuestionScene: React.FC<{
         </div>
       </div>
 
-      {/* Main Content Area: Question Card + Options */}
+      {/* Main Content Area: uses full available safe height! */}
       <div
         style={{
           flex: 1,
+          minHeight: 0,
           display: "flex",
           flexDirection: "column",
-          justifyContent: "center",
-          gap: 26,
-          marginTop: 22,
-          marginBottom: 22,
+          justifyContent: "space-between",
+          gap: 20,
           opacity: questionCardOpacity,
           transform: `translateY(${questionCardTranslateY}px)`,
         }}
       >
-        {/* Question Card */}
+        {/* Question Card fills remaining vertical space generously */}
         <div
           style={{
-            background: "linear-gradient(160deg, rgba(255,255,255,0.98) 0%, rgba(241,245,249,0.96) 100%)",
+            flex: 1,
+            minHeight: 0,
+            background:
+              "linear-gradient(160deg, rgba(255,255,255,0.98) 0%, rgba(241,245,249,0.96) 100%)",
             color: "#0f172a",
-            borderRadius: 34,
-            padding: qFontSize <= 30 ? "30px 34px" : "40px 42px",
+            borderRadius: 32,
+            padding: `${VERTICAL_LAYOUT.questionCardPaddingY}px ${VERTICAL_LAYOUT.questionCardPaddingX}px`,
             boxShadow:
-              "0 24px 60px rgba(0, 0, 0, 0.42), inset 0 2px 0 rgba(255,255,255,0.9)",
-            border: "4px solid rgba(251, 191, 36, 0.65)",
+              "0 22px 54px rgba(0, 0, 0, 0.42), inset 0 2px 0 rgba(255,255,255,0.9)",
+            border: "4px solid rgba(251, 191, 36, 0.72)",
             display: "flex",
             alignItems: "center",
             justifyContent: "center",
-            minHeight: qFontSize <= 30 ? 340 : 250,
-            maxHeight: 590,
             overflow: "hidden",
           }}
         >
           <div
             style={{
-              fontSize: qFontSize,
+              fontSize: qFontSize, // strictly >= 40px on 1080x1920!
               lineHeight: qLineHeight,
               fontWeight: 700,
-              textAlign: "left",
+              textAlign: qFontSize >= 50 ? "center" : "left",
               width: "100%",
               wordBreak: "break-word",
               overflowWrap: "anywhere",
@@ -311,129 +413,130 @@ const QuestionScene: React.FC<{
           </div>
         </div>
 
-        {/* Options Stack */}
-        {showOptions ? (
-          <div
-            style={{
-              display: "flex",
-              flexDirection: "column",
-              gap: 18,
-            }}
-          >
-            {question.options.map((optText, idx) => {
-              const letter = OPTION_LETTERS[idx];
-              const isReadingNow = activeOptionIndex === idx;
-              const isCorrect = idx === question.answerIndex;
-              const showAsCorrect = isRevealed && isCorrect;
-              const showAsDimmed = isRevealed && !isCorrect;
+        {/* Options Stack: always 44px on 1080x1920 */}
+        <div
+          style={{
+            display: "flex",
+            flexDirection: "column",
+            gap: VERTICAL_LAYOUT.optionGap,
+            flexShrink: 0,
+          }}
+        >
+          {question.options.map((optText, idx) => {
+            const letter = OPTION_LETTERS[idx];
+            const isReadingNow = activeOptionIndex === idx;
+            const isCorrect = idx === question.answerIndex;
+            const showAsCorrect = isRevealed && isCorrect;
+            const showAsDimmed = isRevealed && !isCorrect;
 
-              const highlightScale = isReadingNow
-                ? 1.028
-                : showAsCorrect
-                  ? interpolate(revealSpring, [0, 1], [1, 1.032])
-                  : 1;
+            const highlightScale = isReadingNow
+              ? 1.022
+              : showAsCorrect
+                ? interpolate(revealSpring, [0, 1], [1, 1.026])
+                : 1;
 
-              const bg = showAsCorrect
-                ? "linear-gradient(135deg, #059669 0%, #10b981 100%)"
-                : isReadingNow
-                  ? "linear-gradient(135deg, rgba(251, 191, 36, 0.28) 0%, rgba(245, 158, 11, 0.18) 100%)"
-                  : "rgba(15, 23, 42, 0.72)";
+            const bg = showAsCorrect
+              ? "linear-gradient(135deg, #059669 0%, #10b981 100%)"
+              : isReadingNow
+                ? "linear-gradient(135deg, rgba(251, 191, 36, 0.30) 0%, rgba(245, 158, 11, 0.18) 100%)"
+                : "rgba(15, 23, 42, 0.78)";
 
-              const borderColor = showAsCorrect
-                ? "#6ee7b7"
-                : isReadingNow
-                  ? "#fbbf24"
-                  : "rgba(148, 163, 184, 0.35)";
+            const borderColor = showAsCorrect
+              ? "#6ee7b7"
+              : isReadingNow
+                ? "#fbbf24"
+                : "rgba(148, 163, 184, 0.36)";
 
-              const badgeBg = showAsCorrect
-                ? "#ffffff"
-                : isReadingNow
-                  ? "#fbbf24"
-                  : "rgba(255, 255, 255, 0.14)";
+            const badgeBg = showAsCorrect
+              ? "#ffffff"
+              : isReadingNow
+                ? "#fbbf24"
+                : "rgba(255, 255, 255, 0.14)";
 
-              const badgeColor = showAsCorrect
-                ? "#047857"
-                : isReadingNow
-                  ? "#111827"
-                  : "#f8fafc";
+            const badgeColor = showAsCorrect
+              ? "#047857"
+              : isReadingNow
+                ? "#111827"
+                : "#f8fafc";
 
-              const boxShadow = showAsCorrect
-                ? "0 14px 36px rgba(16, 185, 129, 0.55)"
-                : isReadingNow
-                  ? "0 12px 32px rgba(251, 191, 36, 0.38)"
-                  : "0 8px 20px rgba(0, 0, 0, 0.25)";
+            const boxShadow = showAsCorrect
+              ? "0 12px 32px rgba(16, 185, 129, 0.55)"
+              : isReadingNow
+                ? "0 10px 28px rgba(251, 191, 36, 0.38)"
+                : "0 6px 18px rgba(0, 0, 0, 0.25)";
 
-              return (
+            return (
+              <div
+                key={letter}
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: VERTICAL_LAYOUT.optionBadgeGap,
+                  padding: `${VERTICAL_LAYOUT.optionPaddingY}px ${VERTICAL_LAYOUT.optionPaddingX}px`,
+                  borderRadius: 22,
+                  background: bg,
+                  border: `4px solid ${borderColor}`,
+                  boxShadow,
+                  opacity: showAsDimmed ? 0.4 : 1,
+                  transform: `scale(${highlightScale})`,
+                  transformOrigin: "center center",
+                }}
+              >
                 <div
-                  key={letter}
                   style={{
+                    width: VERTICAL_LAYOUT.optionBadgeSize,
+                    height: VERTICAL_LAYOUT.optionBadgeSize,
+                    minWidth: VERTICAL_LAYOUT.optionBadgeSize,
+                    borderRadius: "50%",
+                    background: badgeBg,
+                    color: badgeColor,
                     display: "flex",
                     alignItems: "center",
-                    gap: 22,
-                    padding: "20px 26px",
-                    borderRadius: 24,
-                    background: bg,
-                    border: `4px solid ${borderColor}`,
-                    boxShadow,
-                    opacity: showAsDimmed ? 0.42 : 1,
-                    transform: `scale(${highlightScale})`,
-                    transformOrigin: "center center",
+                    justifyContent: "center",
+                    fontSize: 33,
+                    fontWeight: 800,
                   }}
                 >
-                  <div
-                    style={{
-                      width: 66,
-                      height: 66,
-                      minWidth: 66,
-                      borderRadius: "50%",
-                      background: badgeBg,
-                      color: badgeColor,
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      fontSize: 34,
-                      fontWeight: 800,
-                    }}
-                  >
-                    {showAsCorrect ? "✓" : letter}
-                  </div>
-                  <div
-                    style={{
-                      flex: 1,
-                      fontSize: optFontSize,
-                      lineHeight: 1.32,
-                      fontWeight: showAsCorrect || isReadingNow ? 800 : 600,
-                      color: "#FFFFFF",
-                      wordBreak: "break-word",
-                    }}
-                  >
-                    {optText}
-                  </div>
-                  {isReadingNow ? (
-                    <div
-                      style={{
-                        width: 18,
-                        height: 18,
-                        borderRadius: "50%",
-                        background: "#fbbf24",
-                        boxShadow: "0 0 18px #fbbf24",
-                      }}
-                    />
-                  ) : null}
+                  {showAsCorrect ? "✓" : letter}
                 </div>
-              );
-            })}
-          </div>
-        ) : null}
+                <div
+                  style={{
+                    flex: 1,
+                    fontSize: optFontSize, // 44px on 1080x1920!
+                    lineHeight: 1.24,
+                    fontWeight: showAsCorrect || isReadingNow ? 800 : 600,
+                    color: "#FFFFFF",
+                    wordBreak: "break-word",
+                  }}
+                >
+                  {optText}
+                </div>
+                {isReadingNow ? (
+                  <div
+                    style={{
+                      width: 16,
+                      height: 16,
+                      minWidth: 16,
+                      borderRadius: "50%",
+                      background: "#fbbf24",
+                      boxShadow: "0 0 16px #fbbf24",
+                    }}
+                  />
+                ) : null}
+              </div>
+            );
+          })}
+        </div>
       </div>
 
-      {/* Bottom Safe-Zone Footer: Countdown Ring / Answer Banner */}
+      {/* Footer inside safe zone (bottom 20% = 384px below this stays completely empty!) */}
       <div
         style={{
-          height: 130,
+          height: VERTICAL_LAYOUT.footerHeight,
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
+          flexShrink: 0,
         }}
       >
         {isRevealed ? (
@@ -442,21 +545,28 @@ const QuestionScene: React.FC<{
               display: "flex",
               alignItems: "center",
               justifyContent: "center",
-              gap: 18,
               width: "100%",
-              padding: "22px 32px",
-              borderRadius: 28,
+              padding: "16px 26px",
+              borderRadius: 24,
               background: "linear-gradient(135deg, #047857 0%, #10b981 100%)",
               border: "3px solid #a7f3d0",
-              boxShadow: "0 16px 40px rgba(16, 185, 129, 0.45)",
-              transform: `scale(${interpolate(revealSpring, [0, 1], [0.9, 1])})`,
+              boxShadow: "0 14px 34px rgba(16, 185, 129, 0.45)",
+              textAlign: "center",
+              transform: `scale(${interpolate(revealSpring, [0, 1], [0.92, 1])})`,
               opacity: interpolate(revealSpring, [0, 1], [0, 1], {
                 easing: Easing.out(Easing.quad),
               }),
             }}
           >
-            <span style={{fontSize: 38, fontWeight: 800}}>
-              ✓ सही उत्तर: {question.answer}
+            <span
+              style={{
+                fontSize: answerBannerFontSize,
+                lineHeight: 1.22,
+                fontWeight: 800,
+                wordBreak: "break-word",
+              }}
+            >
+              {answerBannerLabel}
             </span>
           </div>
         ) : isInCountdown ? (
@@ -464,36 +574,36 @@ const QuestionScene: React.FC<{
             style={{
               display: "flex",
               alignItems: "center",
-              gap: 28,
-              background: "rgba(15, 23, 42, 0.85)",
-              border: "3px solid rgba(251, 191, 36, 0.7)",
-              padding: "14px 40px",
+              gap: 24,
+              background: "rgba(15, 23, 42, 0.88)",
+              border: "3px solid rgba(251, 191, 36, 0.78)",
+              padding: "10px 36px",
               borderRadius: 999,
-              boxShadow: "0 14px 36px rgba(0, 0, 0, 0.42)",
+              boxShadow: "0 12px 32px rgba(0, 0, 0, 0.42)",
               transform: `scale(${countdownPulse})`,
             }}
           >
-            <div style={{position: "relative", width: 108, height: 108}}>
+            <div style={{position: "relative", width: 92, height: 92}}>
               <svg
-                width="108"
-                height="108"
-                viewBox="0 0 108 108"
+                width="92"
+                height="92"
+                viewBox="0 0 92 92"
                 style={{transform: "rotate(-90deg)"}}
               >
                 <circle
-                  cx="54"
-                  cy="54"
+                  cx="46"
+                  cy="46"
                   r={ringRadius}
                   stroke="rgba(255,255,255,0.18)"
-                  strokeWidth="10"
+                  strokeWidth="9"
                   fill="none"
                 />
                 <circle
-                  cx="54"
-                  cy="54"
+                  cx="46"
+                  cy="46"
                   r={ringRadius}
                   stroke="#fbbf24"
-                  strokeWidth="10"
+                  strokeWidth="9"
                   fill="none"
                   strokeLinecap="round"
                   strokeDasharray={ringCircumference}
@@ -507,7 +617,7 @@ const QuestionScene: React.FC<{
                   display: "flex",
                   alignItems: "center",
                   justifyContent: "center",
-                  fontSize: 52,
+                  fontSize: 46,
                   fontWeight: 800,
                   color: "#fbbf24",
                 }}
@@ -524,12 +634,11 @@ const QuestionScene: React.FC<{
             style={{
               display: "flex",
               alignItems: "center",
-              gap: 14,
               background: "rgba(255, 255, 255, 0.08)",
-              border: "2px solid rgba(255, 255, 255, 0.16)",
-              padding: "16px 34px",
+              border: "2px solid rgba(255, 255, 255, 0.18)",
+              padding: "14px 32px",
               borderRadius: 999,
-              fontSize: 30,
+              fontSize: 32,
               fontWeight: 600,
               color: "#cbd5e1",
             }}
@@ -543,22 +652,26 @@ const QuestionScene: React.FC<{
 };
 
 export const QuizVideo: React.FC<QuizVideoProps> = ({
+  intro,
+  outro,
   questions,
-  showOptions,
+  readOptions,
   tickSoundFile,
   dingSoundFile,
+  isPreview = false,
 }) => {
-  const [fontsReady, setFontsReady] = useState(false);
+  const [fontsReady, setFontsReady] = useState(isPreview);
 
   useEffect(() => {
+    if (isPreview) return;
     let active = true;
-    void ensureQuizFontsLoaded().then(() => {
+    void ensureQuizFontsLoaded(false).then(() => {
       if (active) setFontsReady(true);
     });
     return () => {
       active = false;
     };
-  }, []);
+  }, [isPreview]);
 
   if (!fontsReady) {
     return (
@@ -578,7 +691,6 @@ export const QuizVideo: React.FC<QuizVideoProps> = ({
         overflow: "hidden",
       }}
     >
-      {/* Subtle decorative rings kept strictly outside the dense text area */}
       <div
         style={{
           position: "absolute",
@@ -604,6 +716,22 @@ export const QuizVideo: React.FC<QuizVideoProps> = ({
         }}
       />
 
+      {intro ? (
+        <Sequence
+          from={intro.startFrame}
+          durationInFrames={intro.durationFrames}
+          name="Intro"
+        >
+          <TextCardScene
+            section={intro}
+            badgeText="स्वागत है"
+            accentGradient="linear-gradient(135deg, #fbbf24 0%, #f97316 100%)"
+            accentBorder="rgba(251, 191, 36, 0.85)"
+            isPreview={isPreview}
+          />
+        </Sequence>
+      ) : null}
+
       {questions.map((q) => (
         <Sequence
           key={`question-${q.index}`}
@@ -614,12 +742,29 @@ export const QuizVideo: React.FC<QuizVideoProps> = ({
           <QuestionScene
             question={q}
             totalQuestions={questions.length}
-            showOptions={showOptions}
+            readOptions={readOptions}
             tickSoundFile={tickSoundFile}
             dingSoundFile={dingSoundFile}
+            isPreview={isPreview}
           />
         </Sequence>
       ))}
+
+      {outro ? (
+        <Sequence
+          from={outro.startFrame}
+          durationInFrames={outro.durationFrames}
+          name="Outro"
+        >
+          <TextCardScene
+            section={outro}
+            badgeText="धन्यवाद"
+            accentGradient="linear-gradient(135deg, #34d399 0%, #10b981 100%)"
+            accentBorder="rgba(52, 211, 153, 0.85)"
+            isPreview={isPreview}
+          />
+        </Sequence>
+      ) : null}
     </AbsoluteFill>
   );
 };
