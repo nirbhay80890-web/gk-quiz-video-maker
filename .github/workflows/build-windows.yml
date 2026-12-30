@@ -1,0 +1,151 @@
+name: Build Windows x64 Installer
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install dependencies
+        shell: pwsh
+        env:
+          npm_config_allow_git: all
+        run: |
+          npm install --no-audit --no-fund
+
+      - name: Check types and lint
+        run: npm run lint
+
+      - name: Build Windows x64 package and Setup.exe installer
+        shell: pwsh
+        env:
+          REMOTION_ELECTRON_PACKAGE_BROWSER: "true"
+        run: |
+          npx electron-forge make --platform=win32 --arch=x64
+
+      - name: Verify bundled browser, compositor, and ffmpeg
+        shell: pwsh
+        run: |
+          $unpacked = "out\GKQuizVideoMaker-win32-x64\resources\app.asar.unpacked"
+          $browserExe = Join-Path $unpacked "remotion-browser\win64\chrome-headless-shell-win64\chrome-headless-shell.exe"
+          $ffmpegExe = Join-Path $unpacked "node_modules\@remotion\compositor-win32-x64-msvc\ffmpeg.exe"
+          $ffprobeExe = Join-Path $unpacked "node_modules\@remotion\compositor-win32-x64-msvc\ffprobe.exe"
+
+          if (-not (Test-Path $browserExe)) {
+            throw "Missing packaged browser: $browserExe"
+          }
+          if (-not (Test-Path $ffmpegExe)) {
+            throw "Missing packaged ffmpeg: $ffmpegExe"
+          }
+          if (-not (Test-Path $ffprobeExe)) {
+            throw "Missing packaged ffprobe: $ffprobeExe"
+          }
+
+          Write-Host "Found packaged browser: $browserExe ($((Get-Item $browserExe).Length) bytes)"
+          Write-Host "Found packaged ffmpeg: $ffmpegExe ($((Get-Item $ffmpegExe).Length) bytes)"
+          Write-Host "Found packaged ffprobe: $ffprobeExe ($((Get-Item $ffprobeExe).Length) bytes)"
+
+      - name: Run integration render test on packaged app
+        shell: pwsh
+        run: |
+          $exe = (Resolve-Path "out\GKQuizVideoMaker-win32-x64\GKQuizVideoMaker.exe").Path
+          $ffprobe = (Resolve-Path "out\GKQuizVideoMaker-win32-x64\resources\app.asar.unpacked\node_modules\@remotion\compositor-win32-x64-msvc\ffprobe.exe").Path
+          $outVideo = Join-Path $env:RUNNER_TEMP "stage1-integration-test.mp4"
+          $stdoutLog = Join-Path $env:RUNNER_TEMP "render-stdout.log"
+          $stderrLog = Join-Path $env:RUNNER_TEMP "render-stderr.log"
+
+          $env:ELECTRON_ENABLE_LOGGING = "1"
+          $proc = Start-Process -FilePath $exe -ArgumentList @("--integration-render-test", $outVideo) -Wait -PassThru -RedirectStandardOutput $stdoutLog -RedirectStandardError $stderrLog
+
+          Write-Host "=== APP LOG ($outVideo.log) ==="
+          if (Test-Path "$outVideo.log") { Get-Content "$outVideo.log" -Encoding UTF8 }
+          Write-Host "=== STDOUT ==="
+          if (Test-Path $stdoutLog) { Get-Content $stdoutLog }
+          Write-Host "=== STDERR ==="
+          if (Test-Path $stderrLog) { Get-Content $stderrLog }
+
+          if ($proc.ExitCode -ne 0) {
+            throw "Integration render test failed with exit code $($proc.ExitCode)"
+          }
+          if (-not (Test-Path $outVideo)) {
+            throw "Rendered MP4 not found at $outVideo"
+          }
+
+          $size = (Get-Item $outVideo).Length
+          Write-Host "Rendered MP4 size: $size bytes"
+          if ($size -lt 50000) {
+            throw "Rendered MP4 unexpectedly small: $size bytes"
+          }
+
+          Write-Host "=== FFPROBE ==="
+          & $ffprobe -v error -show_entries stream=codec_type,codec_name,width,height,duration -show_entries format=duration,size -of default=noprint_wrappers=1 $outVideo
+
+          Copy-Item $outVideo "stage1-integration-test.mp4"
+
+      - name: Upload integration test video artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: stage1-integration-test-video
+          path: stage1-integration-test.mp4
+          retention-days: 14
+
+      - name: Locate Setup.exe installer
+        id: installer
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem -Path "out\make" -Filter "*.exe" -Recurse | Select-Object -First 1
+          if (-not $setup) {
+            throw "Setup.exe not found under out\make"
+          }
+          $sizeMb = [math]::Round($setup.Length / 1MB, 2)
+          Write-Host "Found installer: $($setup.FullName) ($sizeMb MB)"
+          "path=$($setup.FullName)" >> $env:GITHUB_OUTPUT
+          "size_mb=$sizeMb" >> $env:GITHUB_OUTPUT
+
+      - name: Determine release tag
+        id: release_tag
+        shell: pwsh
+        run: |
+          if ("${{ github.ref }}" -like "refs/tags/*") {
+            $tag = "${{ github.ref_name }}"
+          } else {
+            $tag = "stage-1-v0.1.0"
+          }
+          Write-Host "Release tag: $tag"
+          "tag=$tag" >> $env:GITHUB_OUTPUT
+
+      - name: Publish Setup.exe to GitHub Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.release_tag.outputs.tag }}
+          name: "GK Quiz Video Maker — Stage 1 (${{ steps.release_tag.outputs.tag }})"
+          body: |
+            Windows x64 installer (runs on Windows 11 x64 and Snapdragon ARM64 via emulation).
+
+            - File size: ${{ steps.installer.outputs.size_mb }} MB
+            - Includes bundled Chrome Headless Shell, Remotion compositor/ffmpeg, Noto Sans Devanagari Hindi fonts, and generated tick/ding sounds.
+            - Verified with `--integration-render-test` on Windows x64 after packaging.
+          draft: false
+          prerelease: true
+          make_latest: "true"
+          files: |
+            ${{ steps.installer.outputs.path }}
