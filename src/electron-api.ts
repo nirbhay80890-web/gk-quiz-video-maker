@@ -1,4 +1,4 @@
-import type {QuizQuestionInput} from "../remotion/types";
+import type {QuizQuestionInput, VoicePresets} from "../remotion/types";
 
 export const RENDER_VIDEO_CHANNEL = "remotion-electron:render-video";
 export const RENDER_PROGRESS_CHANNEL = "remotion-electron:render-progress";
@@ -6,15 +6,19 @@ export const SELECT_RENDER_OUTPUT_CHANNEL = "remotion-electron:select-render-out
 export const CANCEL_RENDER_CHANNEL = "remotion-electron:cancel-render";
 export const SELECT_CSV_FILE_CHANNEL = "remotion-electron:select-csv-file";
 export const SAVE_SAMPLE_CSV_CHANNEL = "remotion-electron:save-sample-csv";
+export const SELECT_LOGO_FILE_CHANNEL = "remotion-electron:select-logo-file";
 export const RENDER_CANCELLED_MESSAGE = "वीडियो बनाना रोक दिया गया।";
 
 export type RenderRequest = {
   outputPath: string;
+  titleText: string;
+  brandName: string;
+  brandLogoSrc: string;
   introText: string;
   outroText: string;
   questions: QuizQuestionInput[];
   readOptions: boolean;
-  speechRate: string;
+  voicePresets: VoicePresets;
 };
 
 export type RenderResult =
@@ -23,6 +27,7 @@ export type RenderResult =
       outputPath: string;
       usedSilentFallback?: boolean;
       finalLufs?: number | null;
+      durationSec?: number;
     }
   | {
       cancelled: true;
@@ -38,6 +43,13 @@ export type OpenCsvResult = {
   canceled: boolean;
   filePath: string | null;
   content: string | null;
+  error?: string;
+};
+
+export type OpenLogoResult = {
+  canceled: boolean;
+  filePath: string | null;
+  dataUrl: string | null;
   error?: string;
 };
 
@@ -60,6 +72,7 @@ export type RemotionElectronApi = {
   selectRenderOutput: () => Promise<SaveDialogResult>;
   selectCsvFile: () => Promise<OpenCsvResult>;
   saveSampleCsv: (content: string) => Promise<SaveDialogResult>;
+  selectLogoFile: () => Promise<OpenLogoResult>;
   renderVideo: (input: RenderRequest) => Promise<RenderResult>;
   cancelRender: () => Promise<CancelRenderResult>;
   onRenderUpdate: (listener: (update: RenderUpdate) => void) => () => void;

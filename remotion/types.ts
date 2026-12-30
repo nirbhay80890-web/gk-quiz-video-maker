@@ -7,9 +7,38 @@ export type QuizQuestionInput = {
   answer: OptionLetter;
 };
 
+export type WordTiming = {
+  text: string;
+  startSec: number; // relative to clip audio start (after silence trim)
+  endSec: number;
+};
+
 export type AudioClipTiming = {
   src: string;
   durationSec: number;
+  words: WordTiming[];
+};
+
+export type PartProsody = {
+  rate: number; // percentage, e.g. 22 => "+22%"
+  pitch: number; // Hz, e.g. 4 => "+4Hz"
+  volume: number; // percentage, e.g. 10 => "+10%"
+};
+
+export type VoicePresets = {
+  intro: PartProsody;
+  question: PartProsody;
+  options: PartProsody;
+  answer: PartProsody;
+  outro: PartProsody;
+};
+
+export const DEFAULT_VOICE_PRESETS: VoicePresets = {
+  intro: {rate: 28, pitch: 8, volume: 0},
+  question: {rate: 22, pitch: 4, volume: 0},
+  options: {rate: 25, pitch: 0, volume: 0},
+  answer: {rate: 20, pitch: 10, volume: 10},
+  outro: {rate: 18, pitch: 4, volume: 0},
 };
 
 export type PreparedCardSection = {
@@ -44,6 +73,7 @@ export type PreparedQuestion = {
   countdownStartFrame: number; // relative to question start
   countdownDurationFrames: number;
 
+  dingStartFrame: number; // relative to question start (before answer speech!)
   answerStartFrame: number; // relative to question start
   answerDurationFrames: number;
   answerAudio: AudioClipTiming;
@@ -59,6 +89,10 @@ export type QuizVideoProps = {
   totalDurationFrames: number;
   tickSoundFile: string;
   dingSoundFile: string;
+  titleText: string;
+  brandName: string;
+  brandLogoSrc: string; // staticFile path or data: URL
+  titleOnlyDurationFrames: number; // used when intro text is empty
   intro: PreparedCardSection | null;
   outro: PreparedCardSection | null;
   questions: PreparedQuestion[];

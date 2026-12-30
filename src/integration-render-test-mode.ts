@@ -1,9 +1,15 @@
 import {app} from "electron";
 import {appendFileSync, writeFileSync} from "node:fs";
 import path from "node:path";
+import {
+  DEFAULT_BRAND_LOGO_STATIC,
+  DEFAULT_BRAND_NAME,
+  DEFAULT_VIDEO_TITLE,
+} from "../remotion/layout";
+import {DEFAULT_VOICE_PRESETS} from "../remotion/types";
 import {DEFAULT_INTRO_TEXT, DEFAULT_OUTRO_TEXT} from "./csv-parser";
 import {renderVideo} from "./render-video";
-import {STAGE1_SAMPLE_QUESTIONS} from "./sample-questions";
+import {SAMPLE_5Q_RIVERS} from "./sample-questions";
 
 export function getIntegrationRenderOutputPath(): string | null {
   const flagIndex = process.argv.indexOf("--integration-render-test");
@@ -39,16 +45,19 @@ export async function runIntegrationRenderTest(
   }
 
   try {
-    logLine(`[integration-render] starting Stage 2 output=${outputPath}`);
+    logLine(`[integration-render] starting v0.3.0 5-question Rivers test output=${outputPath}`);
     const result = await renderVideo({
       isPackaged: app.isPackaged,
       outputPath,
       projectRoot: app.getAppPath(),
+      titleText: DEFAULT_VIDEO_TITLE,
+      brandName: DEFAULT_BRAND_NAME,
+      brandLogoSrc: DEFAULT_BRAND_LOGO_STATIC,
       introText: DEFAULT_INTRO_TEXT,
       outroText: DEFAULT_OUTRO_TEXT,
-      questions: STAGE1_SAMPLE_QUESTIONS,
+      questions: SAMPLE_5Q_RIVERS,
       readOptions: true,
-      speechRate: "+15%",
+      voicePresets: DEFAULT_VOICE_PRESETS,
       allowSilentFallback: true,
       onUpdate: (update) => {
         if (update.type === "status") {
@@ -71,6 +80,9 @@ export async function runIntegrationRenderTest(
 
     logLine(
       `[integration-render] tts-mode: ${result.usedSilentFallback ? "SILENT_FALLBACK" : "LIVE_MSEDGE_TTS"}`,
+    );
+    logLine(
+      `[integration-render] duration-sec: ${typeof result.durationSec === "number" ? result.durationSec.toFixed(2) : "N/A"}`,
     );
     logLine(
       `[integration-render] final-lufs: ${typeof result.finalLufs === "number" ? result.finalLufs.toFixed(2) : "N/A"}`,

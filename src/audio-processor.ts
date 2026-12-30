@@ -135,19 +135,19 @@ function encodeMonoPcm16Wav(samples: Int16Array, sampleRate: number): Uint8Array
 
 /**
  * Trim leading and trailing silence purely in TypeScript using windowed RMS,
- * keeping small natural breath padding and short linear fades so speech never clicks.
+ * returning both the trimmed samples and `trimmedLeadSec` so WordBoundary timestamps stay synced.
  */
 function trimSilence(
   samples: Int16Array,
   sampleRate: number,
-  thresholdDb = -40,
-  headPadMs = 22,
-  tailPadMs = 40,
-): Int16Array {
-  if (samples.length === 0) return samples;
+  thresholdDb = -38,
+  headPadMs = 15,
+  tailPadMs = 28,
+): {samples: Int16Array; trimmedLeadSec: number} {
+  if (samples.length === 0) return {samples, trimmedLeadSec: 0};
 
   const thresholdAmp = Math.pow(10, thresholdDb / 20) * 32767;
-  const windowSize = Math.max(1, Math.floor(sampleRate * 0.01)); // 10ms window
+  const windowSize = Math.max(1, Math.floor(sampleRate * 0.008)); // 8ms tight window
 
   const isWindowActive = (startIdx: number): boolean => {
     const endIdx = Math.min(samples.length, startIdx + windowSize);
@@ -174,7 +174,10 @@ function trimSilence(
   }
 
   if (!foundStart) {
-    return samples.slice(0, Math.min(samples.length, Math.floor(sampleRate * 0.15)));
+    return {
+      samples: samples.slice(0, Math.min(samples.length, Math.floor(sampleRate * 0.15))),
+      trimmedLeadSec: 0,
+    };
   }
 
   let lastActive = samples.length;
@@ -194,7 +197,7 @@ function trimSilence(
 
   const fadeSamples = Math.min(
     Math.floor(sliced.length / 4),
-    Math.floor(sampleRate * 0.01),
+    Math.floor(sampleRate * 0.008),
   );
   for (let i = 0; i < fadeSamples; i++) {
     const gain = i / Math.max(1, fadeSamples);
@@ -202,7 +205,10 @@ function trimSilence(
     sliced[sliced.length - 1 - i] = Math.round(sliced[sliced.length - 1 - i] * gain);
   }
 
-  return sliced;
+  return {
+    samples: sliced,
+    trimmedLeadSec: start / sampleRate,
+  };
 }
 
 export async function getWavDurationSec(wavPath: string): Promise<number> {
@@ -223,7 +229,7 @@ export async function processSpeechClip({
   rawWavPath: string;
   trimmedWavPath: string;
   outputWavPath: string;
-}): Promise<{durationSec: number}> {
+}): Promise<{durationSec: number; trimmedLeadSec: number}> {
   await execFileAsync(ffmpegPath, [
     "-y",
     "-hide_banner",
@@ -242,10 +248,9 @@ export async function processSpeechClip({
 
   const rawBuf = await readFile(rawWavPath);
   const parsed = parsePcm16Wav(rawBuf);
-  const trimmedSamples = trimSilence(parsed.samples, parsed.sampleRate);
-  await writeFile(trimmedWavPath, encodeMonoPcm16Wav(trimmedSamples, parsed.sampleRate));
+  const trimmed = trimSilence(parsed.samples, parsed.sampleRate);
+  await writeFile(trimmedWavPath, encodeMonoPcm16Wav(trimmed.samples, parsed.sampleRate));
 
-  // Pre-normalize each individual speech clip slightly above -14 so lines stay crisp & balanced
   await execFileAsync(ffmpegPath, [
     "-y",
     "-hide_banner",
@@ -265,18 +270,18 @@ export async function processSpeechClip({
   ]);
 
   const durationSec = await getWavDurationSec(outputWavPath);
-  return {durationSec};
+  return {durationSec, trimmedLeadSec: trimmed.trimmedLeadSec};
 }
 
 export async function createSilentWav(
   outputPath: string,
   durationSec: number,
   sampleRate = TARGET_SAMPLE_RATE,
-): Promise<{durationSec: number}> {
+): Promise<{durationSec: number; trimmedLeadSec: number}> {
   const numSamples = Math.max(1, Math.round(durationSec * sampleRate));
   const samples = new Int16Array(numSamples);
   await writeFile(outputPath, encodeMonoPcm16Wav(samples, sampleRate));
-  return {durationSec: numSamples / sampleRate};
+  return {durationSec: numSamples / sampleRate, trimmedLeadSec: 0};
 }
 
 type LoudnormStats = {
@@ -338,10 +343,6 @@ export async function measureLoudnessLufs(
   return Number.isFinite(val) ? val : null;
 }
 
-/**
- * Two-pass loudness normalization on the final rendered MP4 audio track
- * using `-c:v copy` (no video re-encoding!) so overall video hits ~ -14.0 LUFS.
- */
 export async function normalizeVideoLoudnessToTarget({
   ffmpegPath,
   videoPath,
@@ -370,7 +371,6 @@ export async function normalizeVideoLoudnessToTarget({
   const stats = parseLoudnormJson(pass1Stderr);
   const beforeLufs = stats ? Number(stats.input_i) : null;
 
-  // Skip normalization only if the track is completely silent (e.g. -inf)
   if (!stats || !Number.isFinite(beforeLufs) || (beforeLufs ?? -99) < -65) {
     return {beforeLufs: null, afterLufs: beforeLufs};
   }

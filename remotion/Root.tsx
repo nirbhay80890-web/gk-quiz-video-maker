@@ -1,47 +1,57 @@
 import {Composition} from "remotion";
 import {QuizVideo} from "./QuizVideo";
+import {
+  DEFAULT_BRAND_LOGO_STATIC,
+  DEFAULT_BRAND_NAME,
+  DEFAULT_VIDEO_TITLE,
+} from "./layout";
 import type {QuizVideoProps} from "./types";
 
 const FPS = 30;
 const WIDTH = 1080;
 const HEIGHT = 1920;
 
-const emptyAudio = {src: "", durationSec: 1.5};
+const emptyAudio = {src: "", durationSec: 1.5, words: []};
 
 const defaultProps: QuizVideoProps = {
   fps: FPS,
   width: WIDTH,
   height: HEIGHT,
   readOptions: true,
-  totalDurationFrames: 465,
+  totalDurationFrames: 420,
   tickSoundFile: "sfx/tick.wav",
   dingSoundFile: "sfx/ding.wav",
+  titleText: DEFAULT_VIDEO_TITLE,
+  brandName: DEFAULT_BRAND_NAME,
+  brandLogoSrc: DEFAULT_BRAND_LOGO_STATIC,
+  titleOnlyDurationFrames: 0,
   intro: null,
   outro: null,
   questions: [
     {
       index: 1,
-      question: "भारत का राष्ट्रीय पशु कौन सा है?",
-      options: ["शेर", "बाघ", "हाथी", "मोर"],
+      question: "भारत की सबसे लंबी नदी कौन सी है?",
+      options: ["यमुना", "गंगा", "गोदावरी", "ब्रह्मपुत्र"],
       answer: "B",
       answerIndex: 1,
       totalStartFrame: 0,
-      totalDurationFrames: 465,
+      totalDurationFrames: 420,
       qNumStartFrame: 0,
-      qNumDurationFrames: 45,
+      qNumDurationFrames: 20,
       qNumAudio: emptyAudio,
-      questionStartFrame: 49,
-      questionDurationFrames: 70,
+      questionStartFrame: 22,
+      questionDurationFrames: 75,
       questionAudio: emptyAudio,
-      optionStartFrames: [123, 165, 207, 249],
-      optionDurationFrames: [39, 39, 39, 39],
+      optionStartFrames: [100, 130, 160, 190],
+      optionDurationFrames: [28, 28, 28, 28],
       optionAudios: [emptyAudio, emptyAudio, emptyAudio, emptyAudio],
-      countdownStartFrame: 294,
+      countdownStartFrame: 222,
       countdownDurationFrames: 90,
-      answerStartFrame: 384,
-      answerDurationFrames: 36,
+      dingStartFrame: 312,
+      answerStartFrame: 318,
+      answerDurationFrames: 45,
       answerAudio: emptyAudio,
-      holdAfterAnswerFrames: 45,
+      holdAfterAnswerFrames: 33,
     },
   ],
 };

@@ -1,11 +1,21 @@
 import React, {useEffect, useMemo, useRef, useState} from "react";
 import {Player, type PlayerRef} from "@remotion/player";
 import {QuizVideo} from "../remotion/QuizVideo";
-import type {QuizVideoProps} from "../remotion/types";
+import {
+  DEFAULT_BRAND_LOGO_STATIC,
+  DEFAULT_BRAND_NAME,
+  DEFAULT_VIDEO_TITLE,
+} from "../remotion/layout";
+import {
+  DEFAULT_VOICE_PRESETS,
+  type PartProsody,
+  type QuizVideoProps,
+  type VoicePresets,
+} from "../remotion/types";
 import {
   DEFAULT_INTRO_TEXT,
   DEFAULT_OUTRO_TEXT,
-  DEFAULT_STAGE2_CSV,
+  DEFAULT_RIVERS_CSV,
   buildPreviewVideoProps,
   parseQuizInput,
 } from "./csv-parser";
@@ -26,32 +36,54 @@ const STAGE_LABELS: Record<ProgressStage, string> = {
   normalizing: "आवाज़ -14 LUFS",
 };
 
-const SPEED_OPTIONS = [
-  {value: "-10%", label: "-10% (धीमी)"},
-  {value: "0%", label: "0% (सामान्य)"},
-  {value: "+10%", label: "+10%"},
-  {value: "+15%", label: "+15% (Recommended)"},
-  {value: "+20%", label: "+20%"},
-  {value: "+25%", label: "+25% (तेज़)"},
-  {value: "+30%", label: "+30%"},
+type PartMeta = {
+  key: keyof VoicePresets;
+  label: string;
+  hint: string;
+};
+
+const VOICE_PARTS: PartMeta[] = [
+  {key: "intro", label: "Intro (जोश)", hint: "+28% / +8Hz"},
+  {key: "question", label: "सवाल (जिज्ञासा)", hint: "+22% / +4Hz"},
+  {key: "options", label: "Options (साफ़ व तेज़)", hint: "+25% / 0Hz"},
+  {key: "answer", label: "सही जवाब (Excitement)", hint: "+20% / +10Hz / +10%"},
+  {key: "outro", label: "Outro (Friendly)", hint: "+18% / +4Hz"},
 ];
 
+function cloneDefaultPresets(): VoicePresets {
+  return {
+    intro: {...DEFAULT_VOICE_PRESETS.intro},
+    question: {...DEFAULT_VOICE_PRESETS.question},
+    options: {...DEFAULT_VOICE_PRESETS.options},
+    answer: {...DEFAULT_VOICE_PRESETS.answer},
+    outro: {...DEFAULT_VOICE_PRESETS.outro},
+  };
+}
+
 export const App: React.FC = () => {
+  const [titleText, setTitleText] = useState(DEFAULT_VIDEO_TITLE);
+  const [brandName, setBrandName] = useState(DEFAULT_BRAND_NAME);
+  const [brandLogoSrc, setBrandLogoSrc] = useState(DEFAULT_BRAND_LOGO_STATIC);
+  const [logoNotice, setLogoNotice] = useState<string | null>(null);
+
   const [introText, setIntroText] = useState(DEFAULT_INTRO_TEXT);
-  const [csvText, setCsvText] = useState(DEFAULT_STAGE2_CSV);
+  const [csvText, setCsvText] = useState(DEFAULT_RIVERS_CSV);
   const [outroText, setOutroText] = useState(DEFAULT_OUTRO_TEXT);
-  const [speechRate, setSpeechRate] = useState("+15%");
+
+  const [voicePresets, setVoicePresets] = useState<VoicePresets>(cloneDefaultPresets);
+  const [showVoiceSliders, setShowVoiceSliders] = useState(true);
   const [readOptions, setReadOptions] = useState(true);
   const [fileNotice, setFileNotice] = useState<string | null>(null);
 
   const [isRendering, setIsRendering] = useState(false);
   const [isCancelling, setIsCancelling] = useState(false);
   const [statusMessage, setStatusMessage] = useState(
-    "तैयार है! बाएँ तरफ़ सवाल बदलें, दाएँ preview देखें और Video बनाएँ।",
+    "तैयार है! बाएँ तरफ़ form भरें, दाएँ animated preview देखें और Video बनाएँ।",
   );
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [outputPath, setOutputPath] = useState<string | null>(null);
   const [finalLufs, setFinalLufs] = useState<number | null>(null);
+  const [lastDurationSec, setLastDurationSec] = useState<number | null>(null);
   const [progressStage, setProgressStage] = useState<ProgressStage | null>(null);
   const [progressPercent, setProgressPercent] = useState<number>(0);
 
@@ -66,7 +98,7 @@ export const App: React.FC = () => {
         : [
             {
               id: "placeholder",
-              question: "यहाँ आपका सवाल दिखेगा। कृपया बाएँ तरफ़ सही सवाल डालें।",
+              question: "यहाँ आपका सवाल दिखेगा। कृपया सही सवाल डालें।",
               options: ["विकल्प A", "विकल्प B", "विकल्प C", "विकल्प D"] as [
                 string,
                 string,
@@ -77,17 +109,26 @@ export const App: React.FC = () => {
             },
           ];
 
-    return {
-      ...buildPreviewVideoProps({
-        introText,
-        outroText,
-        questions: safeQuestions,
-        readOptions,
-        speechRate,
-      }),
-      isPreview: true,
-    };
-  }, [introText, outroText, parsed.questions, readOptions, speechRate]);
+    return buildPreviewVideoProps({
+      titleText,
+      brandName,
+      brandLogoSrc,
+      introText,
+      outroText,
+      questions: safeQuestions,
+      readOptions,
+      voicePresets,
+    });
+  }, [
+    titleText,
+    brandName,
+    brandLogoSrc,
+    introText,
+    outroText,
+    parsed.questions,
+    readOptions,
+    voicePresets,
+  ]);
 
   const estDurationSec = Math.round(previewProps.totalDurationFrames / previewProps.fps);
 
@@ -105,11 +146,27 @@ export const App: React.FC = () => {
     return unsubscribe;
   }, []);
 
+  const updatePartProsody = (
+    part: keyof VoicePresets,
+    field: keyof PartProsody,
+    value: number,
+  ) => {
+    setVoicePresets((prev) => ({
+      ...prev,
+      [part]: {
+        ...prev[part],
+        [field]: value,
+      },
+    }));
+  };
+
   const seekPreviewToFrame = (frame: number) => {
     try {
-      playerRef.current?.seekTo(Math.max(0, Math.min(previewProps.totalDurationFrames - 1, frame)));
+      playerRef.current?.seekTo(
+        Math.max(0, Math.min(previewProps.totalDurationFrames - 1, frame)),
+      );
     } catch {
-      // ignore if player not mounted yet
+      // ignore if player not ready
     }
   };
 
@@ -130,9 +187,24 @@ export const App: React.FC = () => {
 
   const handleSaveSampleCsv = async () => {
     setFileNotice(null);
-    const result = await window.remotionElectron.saveSampleCsv(DEFAULT_STAGE2_CSV);
+    const result = await window.remotionElectron.saveSampleCsv(DEFAULT_RIVERS_CSV);
     if (!result.canceled && result.outputPath) {
       setFileNotice(`Sample CSV save हुई: ${result.outputPath}`);
+    }
+  };
+
+  const handleUploadLogo = async () => {
+    setLogoNotice(null);
+    setErrorMessage(null);
+    const result = await window.remotionElectron.selectLogoFile();
+    if (result.canceled) return;
+    if (result.error) {
+      setErrorMessage(result.error);
+      return;
+    }
+    if (result.dataUrl) {
+      setBrandLogoSrc(result.dataUrl);
+      setLogoNotice(`Custom logo लगा: ${result.filePath}`);
     }
   };
 
@@ -140,6 +212,7 @@ export const App: React.FC = () => {
     setErrorMessage(null);
     setOutputPath(null);
     setFinalLufs(null);
+    setLastDurationSec(null);
 
     if (parsed.errors.length > 0 || parsed.questions.length === 0) {
       setErrorMessage("पहले सवाल वाले box की errors ठीक करें।");
@@ -160,16 +233,20 @@ export const App: React.FC = () => {
     try {
       const result = await window.remotionElectron.renderVideo({
         outputPath: dialogResult.outputPath,
+        titleText,
+        brandName,
+        brandLogoSrc,
         introText,
         outroText,
         questions: parsed.questions,
         readOptions,
-        speechRate,
+        voicePresets,
       });
 
       if (!result.cancelled) {
         setOutputPath(result.outputPath);
         setFinalLufs(result.finalLufs ?? null);
+        setLastDurationSec(result.durationSec ?? null);
         setProgressPercent(100);
       }
     } catch (err) {
@@ -193,19 +270,19 @@ export const App: React.FC = () => {
 
   return (
     <div className="h-screen overflow-hidden bg-slate-950 text-slate-100 flex flex-col">
-      {/* Top Bar */}
-      <header className="shrink-0 border-b border-slate-800 bg-slate-900/95 px-6 py-3.5 flex items-center justify-between gap-4">
+      {/* Header */}
+      <header className="shrink-0 border-b border-slate-800 bg-slate-900/95 px-6 py-3 flex items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2.5">
             <h1 className="text-xl font-extrabold tracking-tight text-white">
               GK Quiz Video Maker
             </h1>
             <span className="rounded-full bg-amber-500/20 border border-amber-400/40 px-2.5 py-0.5 text-xs font-bold text-amber-300">
-              Stage 2 · v0.2.0
+              हिस्सा 1 · v0.3.0
             </span>
           </div>
           <p className="text-xs text-slate-400 mt-0.5">
-            Intro, CSV / Google Sheets सवाल, Outro, लाइव 9:16 Preview और -14 LUFS Hindi आवाज़
+            Word-by-word highlight, expressive Swara आवाज़, बड़ा timer, confetti और Safar e Success branding
           </p>
         </div>
 
@@ -216,21 +293,88 @@ export const App: React.FC = () => {
           <span className="rounded-lg bg-slate-800 border border-slate-700 px-2.5 py-1 font-semibold">
             सवाल: {parsed.questions.length}
           </span>
-          <span className="rounded-lg bg-slate-800 border border-slate-700 px-2.5 py-1 font-semibold">
+          <span
+            className={`rounded-lg border px-2.5 py-1 font-semibold ${
+              estDurationSec <= 72
+                ? "bg-emerald-950/60 border-emerald-600/40 text-emerald-300"
+                : "bg-amber-950/60 border-amber-500/40 text-amber-300"
+            }`}
+          >
             ~{estDurationSec}s
           </span>
         </div>
       </header>
 
-      {/* Two-column Workspace */}
+      {/* Main Split View */}
       <main className="flex-1 min-h-0 flex overflow-hidden">
-        {/* Left Column: Form */}
-        <div className="flex-1 min-w-0 overflow-y-auto px-6 py-5 flex flex-col gap-4">
+        {/* Left Form */}
+        <div className="flex-1 min-w-0 overflow-y-auto px-6 py-4 flex flex-col gap-3.5">
+          {/* Title & Branding */}
+          <section className="rounded-2xl bg-slate-900 border border-slate-800 p-4 flex flex-col gap-3">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-bold text-amber-300 mb-1">
+                  Video Title (शुरू के 2–3 sec बड़ा दिखेगा)
+                </label>
+                <input
+                  type="text"
+                  value={titleText}
+                  onChange={(e) => setTitleText(e.target.value)}
+                  placeholder="भारत की नदियाँ: 5 में से कितने?"
+                  className="w-full rounded-xl bg-slate-950 border border-slate-700 focus:border-amber-400 focus:outline-none px-3 py-2 text-sm text-white"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-amber-300 mb-1">
+                  Channel नाम (ऊपर हर समय दिखेगा)
+                </label>
+                <input
+                  type="text"
+                  value={brandName}
+                  onChange={(e) => setBrandName(e.target.value)}
+                  placeholder="Safar e Success"
+                  className="w-full rounded-xl bg-slate-950 border border-slate-700 focus:border-amber-400 focus:outline-none px-3 py-2 text-sm text-white"
+                />
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-950/60 border border-slate-800 rounded-xl px-3 py-2">
+              <div className="text-xs text-slate-300">
+                <span className="font-bold text-white">Logo:</span>{" "}
+                {brandLogoSrc === DEFAULT_BRAND_LOGO_STATIC
+                  ? "Default Safar e Success Emblem"
+                  : logoNotice ?? "Custom Logo लगाया गया"}
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleUploadLogo}
+                  className="rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold px-3 py-1.5 cursor-pointer"
+                >
+                  Logo Upload करें
+                </button>
+                {brandLogoSrc !== DEFAULT_BRAND_LOGO_STATIC ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setBrandLogoSrc(DEFAULT_BRAND_LOGO_STATIC);
+                      setLogoNotice(null);
+                    }}
+                    className="rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs px-2.5 py-1.5 cursor-pointer"
+                  >
+                    Default Logo
+                  </button>
+                ) : null}
+              </div>
+            </div>
+          </section>
+
           {/* Intro */}
           <section className="rounded-2xl bg-slate-900 border border-slate-800 p-4">
-            <div className="flex items-center justify-between mb-1.5">
-              <label className="text-sm font-bold text-amber-300">
-                1. Intro (वैकल्पिक — खाली छोड़ें तो skip होगा)
+            <div className="flex items-center justify-between mb-1">
+              <label className="text-xs font-bold text-amber-300">
+                1. Intro (वैकल्पिक — आवाज़ के साथ शब्द-दर-शब्द highlight)
               </label>
               {introText.trim() ? (
                 <button
@@ -246,18 +390,17 @@ export const App: React.FC = () => {
               rows={2}
               value={introText}
               onChange={(e) => setIntroText(e.target.value)}
-              placeholder="जैसे: नमस्कार दोस्तों! आज के GK क्विज़ में आपका स्वागत है।"
-              className="w-full rounded-xl bg-slate-950 border border-slate-700 focus:border-amber-400 focus:outline-none px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 resize-y"
+              className="w-full rounded-xl bg-slate-950 border border-slate-700 focus:border-amber-400 focus:outline-none px-3 py-2 text-sm text-white resize-y"
             />
           </section>
 
-          {/* Questions Input */}
-          <section className="rounded-2xl bg-slate-900 border border-slate-800 p-4 flex flex-col gap-3">
+          {/* Questions CSV / TSV */}
+          <section className="rounded-2xl bg-slate-900 border border-slate-800 p-4 flex flex-col gap-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <label className="text-sm font-bold text-amber-300">
+              <label className="text-xs font-bold text-amber-300">
                 2. सवाल (CSV paste, Google Sheets copy-paste या file चुनें)
               </label>
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-wrap items-center gap-1.5">
                 <button
                   type="button"
                   onClick={handleOpenCsv}
@@ -268,37 +411,29 @@ export const App: React.FC = () => {
                 <button
                   type="button"
                   onClick={handleSaveSampleCsv}
-                  className="rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-semibold px-3 py-1.5 cursor-pointer"
+                  className="rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-semibold px-2.5 py-1.5 cursor-pointer"
                 >
                   Sample CSV save करें
                 </button>
                 <button
                   type="button"
                   onClick={() => {
-                    setCsvText(DEFAULT_STAGE2_CSV);
-                    setFileNotice("Sample सवाल वापस भर दिए गए।");
+                    setCsvText(DEFAULT_RIVERS_CSV);
+                    setFileNotice("5 सवालों वाला 'भारत की नदियाँ' sample भर दिया गया।");
                   }}
-                  className="rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 text-xs font-semibold px-3 py-1.5 cursor-pointer"
+                  className="rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 text-xs font-semibold px-2.5 py-1.5 cursor-pointer"
                 >
-                  Sample भरें
+                  5Q Sample
                 </button>
               </div>
             </div>
 
-            <div className="text-xs text-slate-400 bg-slate-950/60 border border-slate-800 rounded-lg px-3 py-2">
-              Format: <code className="text-amber-300">Question, A, B, C, D, Answer</code>{" "}
-              (Answer में सिर्फ़ <b>A / B / C / D</b>)। Comma वाले सवाल{" "}
-              <code className="text-slate-200">&quot;...&quot;</code> के अंदर लिखें या
-              Google Sheets से सीधा copy-paste करें। UTF-8 BOM supported है।
-            </div>
-
             <textarea
-              rows={7}
+              rows={6}
               value={csvText}
               onChange={(e) => setCsvText(e.target.value)}
               spellCheck={false}
-              placeholder="Question,A,B,C,D,Answer&#10;भारत की राजधानी क्या है?,मुंबई,नई दिल्ली,कोलकाता,चेन्नई,B"
-              className="w-full rounded-xl bg-slate-950 border border-slate-700 focus:border-amber-400 focus:outline-none px-3.5 py-2.5 text-sm leading-relaxed text-white placeholder:text-slate-500 resize-y"
+              className="w-full rounded-xl bg-slate-950 border border-slate-700 focus:border-amber-400 focus:outline-none px-3 py-2 text-xs leading-relaxed text-white resize-y"
             />
 
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -311,64 +446,27 @@ export const App: React.FC = () => {
               >
                 {parsed.errors.length === 0 && parsed.questions.length > 0
                   ? `✓ ${parsed.questions.length} सवाल तैयार (${
-                      parsed.detectedDelimiter === "tab"
-                        ? "Google Sheets / Tab"
-                        : "CSV / Comma"
+                      parsed.detectedDelimiter === "tab" ? "Google Sheets" : "CSV"
                     })`
-                  : `${parsed.errors.length} error मिली — कृपया ठीक करें`}
+                  : `${parsed.errors.length} error मिली`}
               </span>
               {fileNotice ? (
                 <span className="text-sky-300 truncate max-w-sm">{fileNotice}</span>
               ) : null}
             </div>
 
-            {/* Hindi Validation Errors */}
             {parsed.errors.length > 0 ? (
-              <div className="rounded-xl bg-rose-950/70 border border-rose-500/50 px-4 py-3 text-xs text-rose-200 flex flex-col gap-1">
-                <div className="font-bold text-rose-300 mb-0.5">
-                  गलत या खाली data मिला:
-                </div>
-                {parsed.errors.slice(0, 8).map((err, i) => (
+              <div className="rounded-xl bg-rose-950/70 border border-rose-500/50 px-3.5 py-2.5 text-xs text-rose-200 flex flex-col gap-1">
+                {parsed.errors.slice(0, 6).map((err, i) => (
                   <div key={i}>• {err}</div>
                 ))}
-                {parsed.errors.length > 8 ? (
-                  <div className="text-rose-300/80">
-                    ...और {parsed.errors.length - 8} अन्य errors।
-                  </div>
-                ) : null}
               </div>
             ) : null}
 
-            {/* Hindi Overflow Warnings (40px Question / 44px Options) */}
             {parsed.warnings.length > 0 ? (
-              <div className="rounded-xl bg-amber-950/60 border border-amber-500/50 px-4 py-3 text-xs text-amber-200 flex flex-col gap-1">
-                <div className="font-bold text-amber-300 mb-0.5">
-                  चेतावनी (1080×1920 पर 40px सवाल / 44px options):
-                </div>
+              <div className="rounded-xl bg-amber-950/60 border border-amber-500/50 px-3.5 py-2.5 text-xs text-amber-200 flex flex-col gap-1">
                 {parsed.warnings.map((w, i) => (
                   <div key={i}>⚠ {w.message}</div>
-                ))}
-              </div>
-            ) : null}
-
-            {/* Quick question chips to jump preview */}
-            {parsed.questions.length > 0 ? (
-              <div className="flex flex-wrap gap-1.5 pt-1">
-                {parsed.questions.map((q, idx) => (
-                  <button
-                    key={q.id}
-                    type="button"
-                    onClick={() =>
-                      seekPreviewToFrame(
-                        previewProps.questions[idx]?.totalStartFrame ?? 0,
-                      )
-                    }
-                    className="rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 px-2.5 py-1 text-xs text-slate-200 cursor-pointer"
-                    title={q.question}
-                  >
-                    Q{idx + 1}: {q.question.slice(0, 26)}
-                    {q.question.length > 26 ? "..." : ""} ({q.answer})
-                  </button>
                 ))}
               </div>
             ) : null}
@@ -376,9 +474,9 @@ export const App: React.FC = () => {
 
           {/* Outro */}
           <section className="rounded-2xl bg-slate-900 border border-slate-800 p-4">
-            <div className="flex items-center justify-between mb-1.5">
-              <label className="text-sm font-bold text-amber-300">
-                3. Outro (वैकल्पिक — आख़िरी जवाब के 1.5s रुकने के बाद चलेगा)
+            <div className="flex items-center justify-between mb-1">
+              <label className="text-xs font-bold text-amber-300">
+                3. Outro (वैकल्पिक — आवाज़ के साथ शब्द-दर-शब्द highlight)
               </label>
               {outroText.trim() ? (
                 <button
@@ -394,61 +492,141 @@ export const App: React.FC = () => {
               rows={2}
               value={outroText}
               onChange={(e) => setOutroText(e.target.value)}
-              placeholder="जैसे: वीडियो पसंद आया हो तो लाइक और सब्सक्राइब करें!"
-              className="w-full rounded-xl bg-slate-950 border border-slate-700 focus:border-amber-400 focus:outline-none px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 resize-y"
+              className="w-full rounded-xl bg-slate-950 border border-slate-700 focus:border-amber-400 focus:outline-none px-3 py-2 text-sm text-white resize-y"
             />
           </section>
 
-          {/* Voice & Options Settings */}
-          <section className="rounded-2xl bg-slate-900 border border-slate-800 p-4 grid grid-cols-1 sm:grid-cols-2 gap-4 items-center">
-            <div>
-              <label className="block text-xs font-bold text-slate-300 mb-1.5">
-                आवाज़ की speed (Swara Hindi)
-              </label>
-              <select
-                value={speechRate}
-                onChange={(e) => setSpeechRate(e.target.value)}
-                className="w-full rounded-xl bg-slate-950 border border-slate-700 focus:border-amber-400 focus:outline-none px-3 py-2 text-sm text-white"
-              >
-                {SPEED_OPTIONS.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
-            </div>
+          {/* Expressive Voice Sliders (hi-IN-SwaraNeural) + Options Toggle */}
+          <section className="rounded-2xl bg-slate-900 border border-slate-800 p-4 flex flex-col gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-3">
+                <span className="text-xs font-bold text-amber-300">
+                  4. हर भाग की आवाज़ settings (Swara Hindi)
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setShowVoiceSliders((v) => !v)}
+                  className="text-[11px] text-sky-300 hover:text-sky-200 underline cursor-pointer"
+                >
+                  {showVoiceSliders ? "छुपाएँ" : "Sliders खोलें"}
+                </button>
+              </div>
 
-            <div className="flex items-center justify-between bg-slate-950/70 border border-slate-800 rounded-xl px-4 py-2.5">
-              <div>
-                <div className="text-xs font-bold text-white">
-                  Options पढ़ना (A, B, C, D)
-                </div>
-                <div className="text-[11px] text-slate-400">
-                  {readOptions
-                    ? "ON: हर option highlight के साथ बोला जाएगा"
-                    : "OFF: options दिखेंगे, पर सीधे countdown होगा"}
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => setVoicePresets(cloneDefaultPresets())}
+                  className="text-[11px] rounded-md bg-slate-800 hover:bg-slate-700 px-2.5 py-1 text-slate-300 cursor-pointer"
+                >
+                  Default वापस करें
+                </button>
+                <div className="flex items-center gap-2 bg-slate-950/70 border border-slate-800 rounded-lg px-2.5 py-1">
+                  <span className="text-[11px] font-bold text-slate-200">
+                    Options पढ़ना
+                  </span>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={readOptions}
+                    onClick={() => setReadOptions((v) => !v)}
+                    className={`relative w-10 h-5 rounded-full cursor-pointer ${
+                      readOptions ? "bg-emerald-500" : "bg-slate-700"
+                    }`}
+                  >
+                    <span
+                      className={`block w-3.5 h-3.5 rounded-full bg-white absolute top-[3px] ${
+                        readOptions ? "left-[22px]" : "left-[3px]"
+                      }`}
+                    />
+                  </button>
                 </div>
               </div>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={readOptions}
-                onClick={() => setReadOptions((v) => !v)}
-                className={`relative w-12 h-6 rounded-full cursor-pointer ${
-                  readOptions ? "bg-emerald-500" : "bg-slate-700"
-                }`}
-              >
-                <span
-                  className={`block w-4 h-4 rounded-full bg-white absolute top-1 ${
-                    readOptions ? "left-7" : "left-1"
-                  }`}
-                />
-              </button>
             </div>
+
+            {showVoiceSliders ? (
+              <div className="flex flex-col gap-2">
+                {VOICE_PARTS.map((part) => {
+                  const p = voicePresets[part.key];
+                  return (
+                    <div
+                      key={part.key}
+                      className="rounded-xl bg-slate-950/70 border border-slate-800 px-3 py-2 grid grid-cols-1 lg:grid-cols-12 gap-2 items-center"
+                    >
+                      <div className="lg:col-span-3">
+                        <div className="text-xs font-bold text-white">{part.label}</div>
+                        <div className="text-[10px] text-slate-400">
+                          Default: {part.hint}
+                        </div>
+                      </div>
+
+                      <label className="lg:col-span-3 flex flex-col text-[10px] text-slate-300">
+                        <span className="flex justify-between">
+                          <span>Rate</span>
+                          <b className="text-amber-300">
+                            {p.rate >= 0 ? `+${p.rate}%` : `${p.rate}%`}
+                          </b>
+                        </span>
+                        <input
+                          type="range"
+                          min={-15}
+                          max={45}
+                          step={1}
+                          value={p.rate}
+                          onChange={(e) =>
+                            updatePartProsody(part.key, "rate", Number(e.target.value))
+                          }
+                          className="accent-amber-400"
+                        />
+                      </label>
+
+                      <label className="lg:col-span-3 flex flex-col text-[10px] text-slate-300">
+                        <span className="flex justify-between">
+                          <span>Pitch</span>
+                          <b className="text-sky-300">
+                            {p.pitch >= 0 ? `+${p.pitch}Hz` : `${p.pitch}Hz`}
+                          </b>
+                        </span>
+                        <input
+                          type="range"
+                          min={-10}
+                          max={20}
+                          step={1}
+                          value={p.pitch}
+                          onChange={(e) =>
+                            updatePartProsody(part.key, "pitch", Number(e.target.value))
+                          }
+                          className="accent-sky-400"
+                        />
+                      </label>
+
+                      <label className="lg:col-span-3 flex flex-col text-[10px] text-slate-300">
+                        <span className="flex justify-between">
+                          <span>Volume</span>
+                          <b className="text-emerald-300">
+                            {p.volume >= 0 ? `+${p.volume}%` : `${p.volume}%`}
+                          </b>
+                        </span>
+                        <input
+                          type="range"
+                          min={-15}
+                          max={25}
+                          step={1}
+                          value={p.volume}
+                          onChange={(e) =>
+                            updatePartProsody(part.key, "volume", Number(e.target.value))
+                          }
+                          className="accent-emerald-400"
+                        />
+                      </label>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : null}
           </section>
 
-          {/* Export / Progress / Cancel */}
-          <section className="rounded-2xl bg-slate-900 border border-slate-800 p-4 flex flex-col gap-3">
+          {/* Export Bar */}
+          <section className="rounded-2xl bg-slate-900 border border-slate-800 p-4 flex flex-col gap-2.5">
             <div className="flex items-center gap-3">
               <button
                 type="button"
@@ -456,7 +634,7 @@ export const App: React.FC = () => {
                 onClick={handleRenderClick}
                 className="flex-1 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:bg-slate-700 disabled:text-slate-400 text-slate-950 font-extrabold text-base py-3 px-5 cursor-pointer disabled:cursor-not-allowed shadow-lg shadow-amber-500/15"
               >
-                {isRendering ? "Video बन रही है..." : "9:16 Video बनाएँ (Save MP4)"}
+                {isRendering ? "Video बन रही है..." : "9:16 Shorts Video बनाएँ (Save MP4)"}
               </button>
               {isRendering ? (
                 <button
@@ -470,53 +648,49 @@ export const App: React.FC = () => {
               ) : null}
             </div>
 
-            <div className="flex flex-col gap-1.5">
-              <div className="flex items-center justify-between text-xs gap-2">
-                <span className="text-slate-300 font-medium truncate">
-                  {statusMessage}
+            <div className="flex items-center justify-between text-xs gap-2">
+              <span className="text-slate-300 font-medium truncate">{statusMessage}</span>
+              {progressStage ? (
+                <span className="text-amber-300 font-bold shrink-0">
+                  {STAGE_LABELS[progressStage]}: {progressPercent}%
                 </span>
-                {progressStage ? (
-                  <span className="text-amber-300 font-bold shrink-0">
-                    {STAGE_LABELS[progressStage]}: {progressPercent}%
-                  </span>
-                ) : null}
-              </div>
-              <div className="w-full h-3 rounded-full bg-slate-800 overflow-hidden">
-                <div
-                  className="h-full rounded-full bg-gradient-to-r from-amber-400 to-emerald-400"
-                  style={{width: `${progressPercent}%`}}
-                />
-              </div>
+              ) : null}
+            </div>
+            <div className="w-full h-3 rounded-full bg-slate-800 overflow-hidden">
+              <div
+                className="h-full rounded-full bg-gradient-to-r from-amber-400 to-emerald-400"
+                style={{width: `${progressPercent}%`}}
+              />
             </div>
 
             {errorMessage ? (
-              <div className="rounded-xl bg-rose-950/70 border border-rose-500/50 px-4 py-2.5 text-xs text-rose-200">
-                <span className="font-bold mr-1">Error:</span>
-                {errorMessage}
+              <div className="rounded-xl bg-rose-950/70 border border-rose-500/50 px-3.5 py-2 text-xs text-rose-200">
+                <b>Error:</b> {errorMessage}
               </div>
             ) : null}
 
             {outputPath ? (
-              <div className="rounded-xl bg-emerald-950/70 border border-emerald-500/50 px-4 py-2.5 text-xs text-emerald-200">
+              <div className="rounded-xl bg-emerald-950/70 border border-emerald-500/50 px-3.5 py-2 text-xs text-emerald-200">
                 <div className="font-bold">
                   ✓ Video तैयार है!
+                  {typeof lastDurationSec === "number"
+                    ? ` (${lastDurationSec.toFixed(1)}s)`
+                    : ""}
                   {typeof finalLufs === "number"
-                    ? ` (पूरी video की आवाज़: ${finalLufs.toFixed(1)} LUFS)`
+                    ? ` · आवाज़: ${finalLufs.toFixed(1)} LUFS`
                     : ""}
                 </div>
-                <div className="text-emerald-300/90 mt-0.5 break-all">
-                  {outputPath}
-                </div>
+                <div className="text-emerald-300/90 mt-0.5 break-all">{outputPath}</div>
               </div>
             ) : null}
           </section>
         </div>
 
-        {/* Right Column: Live In-App 9:16 Video Preview */}
-        <aside className="w-[370px] shrink-0 border-l border-slate-800 bg-slate-900/60 px-5 py-4 flex flex-col items-center gap-3 overflow-y-auto">
+        {/* Right Live Preview */}
+        <aside className="w-[368px] shrink-0 border-l border-slate-800 bg-slate-900/60 px-5 py-4 flex flex-col items-center gap-3 overflow-y-auto">
           <div className="w-full flex items-center justify-between">
-            <h2 className="text-sm font-bold text-white">App के अंदर Live Preview</h2>
-            <span className="text-[11px] text-amber-300 font-semibold">9:16</span>
+            <h2 className="text-sm font-bold text-white">Live Animated Preview</h2>
+            <span className="text-[11px] text-amber-300 font-semibold">9:16 Shorts</span>
           </div>
 
           <div className="w-[300px] rounded-2xl overflow-hidden border-2 border-slate-700 shadow-2xl bg-black">
@@ -539,32 +713,42 @@ export const App: React.FC = () => {
             />
           </div>
 
-          {/* Quick Jump Controls */}
           <div className="w-full flex flex-wrap gap-1.5 justify-center">
-            {previewProps.intro ? (
-              <button
-                type="button"
-                onClick={() => seekPreviewToFrame(previewProps.intro?.startFrame ?? 0)}
-                className="rounded-md bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 px-2.5 py-1 text-[11px] font-bold text-amber-200 cursor-pointer"
-              >
-                Intro
-              </button>
-            ) : null}
-            {previewProps.questions.map((q) => (
+            <button
+              type="button"
+              onClick={() => seekPreviewToFrame(10)}
+              className="rounded-md bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 px-2 py-1 text-[11px] font-bold text-amber-200 cursor-pointer"
+            >
+              Title/Intro
+            </button>
+            {previewProps.questions.slice(0, 5).map((q) => (
               <React.Fragment key={`jump-${q.index}`}>
                 <button
                   type="button"
-                  onClick={() => seekPreviewToFrame(q.totalStartFrame + q.questionStartFrame)}
-                  className="rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-700 px-2 py-1 text-[11px] font-semibold text-slate-200 cursor-pointer"
+                  onClick={() =>
+                    seekPreviewToFrame(q.totalStartFrame + q.questionStartFrame + 12)
+                  }
+                  className="rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-700 px-1.5 py-1 text-[10px] font-semibold text-slate-200 cursor-pointer"
                 >
                   Q{q.index}
                 </button>
                 <button
                   type="button"
-                  onClick={() => seekPreviewToFrame(q.totalStartFrame + q.answerStartFrame + 5)}
-                  className="rounded-md bg-emerald-900/50 hover:bg-emerald-800/60 border border-emerald-600/40 px-2 py-1 text-[11px] font-semibold text-emerald-200 cursor-pointer"
+                  onClick={() =>
+                    seekPreviewToFrame(q.totalStartFrame + q.countdownStartFrame + 15)
+                  }
+                  className="rounded-md bg-yellow-900/40 hover:bg-yellow-800/60 border border-yellow-500/40 px-1.5 py-1 text-[10px] font-semibold text-yellow-200 cursor-pointer"
                 >
-                  उत्तर {q.index}
+                  T{q.index}
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    seekPreviewToFrame(q.totalStartFrame + q.dingStartFrame + 12)
+                  }
+                  className="rounded-md bg-emerald-900/50 hover:bg-emerald-800/60 border border-emerald-600/40 px-1.5 py-1 text-[10px] font-semibold text-emerald-200 cursor-pointer"
+                >
+                  ✓{q.index}
                 </button>
               </React.Fragment>
             ))}
@@ -572,7 +756,7 @@ export const App: React.FC = () => {
               <button
                 type="button"
                 onClick={() => seekPreviewToFrame(previewProps.outro?.startFrame ?? 0)}
-                className="rounded-md bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/40 px-2.5 py-1 text-[11px] font-bold text-emerald-200 cursor-pointer"
+                className="rounded-md bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/40 px-2 py-1 text-[11px] font-bold text-emerald-200 cursor-pointer"
               >
                 Outro
               </button>
@@ -580,8 +764,8 @@ export const App: React.FC = () => {
           </div>
 
           <p className="text-[11px] text-slate-400 text-center leading-relaxed">
-            यहाँ layout, बड़ा font, option highlight और सही उत्तर तुरंत देखें।
-            Hindi आवाज़, tick/ding और <b>-14 LUFS</b> final MP4 video में जुड़ते हैं।
+            यहाँ Title, Safar e Success logo, word highlight, sliding options, बड़ा timer
+            और confetti तुरंत देखें। असली Swara आवाज़ व <b>-14 LUFS</b> final MP4 में जुड़ते हैं।
           </p>
         </aside>
       </main>

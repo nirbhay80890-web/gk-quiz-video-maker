@@ -22,7 +22,16 @@ import {
   hasPrebuiltRemotionBundle,
 } from "./remotion-bundle";
 import {getPackagedBrowserPaths} from "./packaged-browser";
-import type {QuizQuestionInput} from "../remotion/types";
+import {
+  DEFAULT_VOICE_PRESETS,
+  type QuizQuestionInput,
+  type VoicePresets,
+} from "../remotion/types";
+import {
+  DEFAULT_BRAND_LOGO_STATIC,
+  DEFAULT_BRAND_NAME,
+  DEFAULT_VIDEO_TITLE,
+} from "../remotion/layout";
 
 const compositionId = "QuizVideo";
 
@@ -93,11 +102,14 @@ export const renderVideo = async ({
   isPackaged,
   outputPath,
   projectRoot,
+  titleText = DEFAULT_VIDEO_TITLE,
+  brandName = DEFAULT_BRAND_NAME,
+  brandLogoSrc = DEFAULT_BRAND_LOGO_STATIC,
   introText = "",
   outroText = "",
   questions,
   readOptions = true,
-  speechRate = "+15%",
+  voicePresets = DEFAULT_VOICE_PRESETS,
   allowSilentFallback = false,
   onUpdate,
   cancelSignal,
@@ -105,11 +117,14 @@ export const renderVideo = async ({
   isPackaged: boolean;
   outputPath: string;
   projectRoot: string;
+  titleText?: string;
+  brandName?: string;
+  brandLogoSrc?: string;
   introText?: string;
   outroText?: string;
   questions: QuizQuestionInput[];
   readOptions?: boolean;
-  speechRate?: string;
+  voicePresets?: VoicePresets;
   allowSilentFallback?: boolean;
   onUpdate?: (update: RenderUpdate) => void;
   cancelSignal?: CancelSignal;
@@ -140,17 +155,20 @@ export const renderVideo = async ({
   try {
     onUpdate?.({
       type: "status",
-      message: "आवाज़ (Hindi TTS) तैयार हो रही है...",
+      message: "आवाज़ (Hindi TTS + word timing) तैयार हो रही है...",
     });
 
     const job = await prepareQuizVideoJob({
+      titleText,
+      brandName,
+      brandLogoSrc,
       introText,
       outroText,
       questions,
       isPackaged,
       projectRoot,
       readOptions,
-      rate: speechRate,
+      voicePresets,
       allowSilentFallback,
       onStatus: (message) => onUpdate?.({type: "status", message}),
       onProgress: (progress) =>
@@ -229,7 +247,7 @@ export const renderVideo = async ({
 
     onUpdate?.({
       type: "status",
-      message: "9:16 video render हो रहा है...",
+      message: "9:16 animated video render हो रहा है...",
     });
 
     await renderMedia({
@@ -254,7 +272,6 @@ export const renderVideo = async ({
       return finishCancelledRender();
     }
 
-    // Final two-pass loudness normalization directly on MP4 audio (-c:v copy) -> ~ -14.0 LUFS
     onUpdate?.({
       type: "status",
       message: "पूरी video की आवाज़ -14 LUFS पर सेट हो रही है...",
@@ -292,6 +309,7 @@ export const renderVideo = async ({
       outputPath,
       usedSilentFallback: job.usedSilentFallback,
       finalLufs,
+      durationSec: job.props.totalDurationFrames / job.props.fps,
     };
   } catch (error) {
     if (wasCancelled || isRenderCancelledError(error)) {

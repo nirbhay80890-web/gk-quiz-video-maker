@@ -5,9 +5,11 @@ import {
   RENDER_VIDEO_CHANNEL,
   SAVE_SAMPLE_CSV_CHANNEL,
   SELECT_CSV_FILE_CHANNEL,
+  SELECT_LOGO_FILE_CHANNEL,
   SELECT_RENDER_OUTPUT_CHANNEL,
   type CancelRenderResult,
   type OpenCsvResult,
+  type OpenLogoResult,
   type RemotionElectronApi,
   type RenderResult,
   type RenderUpdate,
@@ -23,6 +25,9 @@ const api: RemotionElectronApi = {
   },
   saveSampleCsv: (content: string) => {
     return ipcRenderer.invoke(SAVE_SAMPLE_CSV_CHANNEL, content) as Promise<SaveDialogResult>;
+  },
+  selectLogoFile: () => {
+    return ipcRenderer.invoke(SELECT_LOGO_FILE_CHANNEL) as Promise<OpenLogoResult>;
   },
   renderVideo: (input) => {
     return ipcRenderer.invoke(RENDER_VIDEO_CHANNEL, input) as Promise<RenderResult>;

@@ -4,13 +4,21 @@ import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import type {AddressInfo} from "node:net";
-import type {
-  AudioClipTiming,
-  OptionLetter,
-  PreparedCardSection,
-  PreparedQuestion,
-  QuizQuestionInput,
-  QuizVideoProps,
+import {
+  DEFAULT_BRAND_LOGO_STATIC,
+  DEFAULT_BRAND_NAME,
+  DEFAULT_VIDEO_TITLE,
+} from "../remotion/layout";
+import {
+  DEFAULT_VOICE_PRESETS,
+  type AudioClipTiming,
+  type OptionLetter,
+  type PartProsody,
+  type PreparedCardSection,
+  type PreparedQuestion,
+  type QuizQuestionInput,
+  type QuizVideoProps,
+  type VoicePresets,
 } from "../remotion/types";
 import {
   createSilentWav,
@@ -19,7 +27,7 @@ import {
 } from "./audio-processor";
 import {
   DEFAULT_HINDI_VOICE,
-  DEFAULT_SPEECH_RATE,
+  alignDisplayWords,
   synthesizeSpeechToFile,
 } from "./tts-service";
 
@@ -29,16 +37,19 @@ const FPS = 30;
 const WIDTH = 1080;
 const HEIGHT = 1920;
 
-const GAP_AFTER_INTRO_SEC = 0.2;
-const GAP_AFTER_QNUM_SEC = 0.1;
-const GAP_AFTER_QUESTION_SEC = 0.14;
-const GAP_BETWEEN_OPTIONS_SEC = 0.08;
-const GAP_BEFORE_COUNTDOWN_SEC = 0.12;
+// Tight Shorts pacing — every gap strictly <= 0.30 sec so 5 questions stay ~<= 70s!
+const TITLE_ONLY_SEC = 2.4;
+const GAP_AFTER_INTRO_SEC = 0.14;
+const GAP_AFTER_QNUM_SEC = 0.06;
+const GAP_AFTER_QUESTION_SEC = 0.08;
+const GAP_BETWEEN_OPTIONS_SEC = 0.05;
+const GAP_BEFORE_COUNTDOWN_SEC = 0.08;
 const COUNTDOWN_SEC = 3;
-const HOLD_AFTER_NORMAL_ANSWER_SEC = 0.45;
-const HOLD_AFTER_LAST_ANSWER_SEC = 1.5; // Hold 1.5s after final answer!
-const GAP_BETWEEN_QUESTIONS_SEC = 0.12;
-const HOLD_AFTER_OUTRO_SEC = 0.6;
+const DING_LEAD_IN_SEC = 0.2; // ding plays slightly BEFORE "सही जवाब है..."
+const HOLD_AFTER_NORMAL_ANSWER_SEC = 0.26;
+const HOLD_AFTER_LAST_ANSWER_SEC = 1.1; // brisk hold before outro / end
+const GAP_BETWEEN_QUESTIONS_SEC = 0.06;
+const HOLD_AFTER_OUTRO_SEC = 0.35;
 
 function toFrames(sec: number, fps = FPS): number {
   return Math.max(1, Math.ceil(sec * fps));
@@ -118,6 +129,9 @@ function startStaticAudioServer(dirPath: string): Promise<{
 }
 
 export async function prepareQuizVideoJob({
+  titleText = DEFAULT_VIDEO_TITLE,
+  brandName = DEFAULT_BRAND_NAME,
+  brandLogoSrc = DEFAULT_BRAND_LOGO_STATIC,
   introText = "",
   outroText = "",
   questions,
@@ -125,11 +139,14 @@ export async function prepareQuizVideoJob({
   projectRoot,
   readOptions = true,
   voice = DEFAULT_HINDI_VOICE,
-  rate = DEFAULT_SPEECH_RATE,
+  voicePresets = DEFAULT_VOICE_PRESETS,
   allowSilentFallback = false,
   onStatus,
   onProgress,
 }: {
+  titleText?: string;
+  brandName?: string;
+  brandLogoSrc?: string;
   introText?: string;
   outroText?: string;
   questions: QuizQuestionInput[];
@@ -137,7 +154,7 @@ export async function prepareQuizVideoJob({
   projectRoot: string;
   readOptions?: boolean;
   voice?: string;
-  rate?: string;
+  voicePresets?: VoicePresets;
   allowSilentFallback?: boolean;
   onStatus?: (message: string) => void;
   onProgress?: (percent: number) => void;
@@ -170,31 +187,40 @@ export async function prepareQuizVideoJob({
       (cleanOutro ? 1 : 0);
     let doneClips = 0;
 
-    const makeClip = async (
-      fileId: string,
-      text: string,
-      fallbackDurationSec: number,
-    ): Promise<AudioClipTiming> => {
+    const makeClip = async ({
+      fileId,
+      spokenText,
+      displayText,
+      prosody,
+      fallbackDurationSec,
+    }: {
+      fileId: string;
+      spokenText: string;
+      displayText?: string;
+      prosody: PartProsody;
+      fallbackDurationSec: number;
+    }): Promise<AudioClipTiming> => {
       doneClips += 1;
       onStatus?.(`आवाज़ तैयार हो रही है (${doneClips}/${totalClips})...`);
       onProgress?.(Math.round((doneClips / Math.max(1, totalClips)) * 100));
 
       const finalFileName = `${fileId}.wav`;
       const finalWavPath = path.join(serveDir, finalFileName);
+      const alignSource = displayText ?? spokenText;
 
       try {
         const mp3Path = path.join(workDir, `${fileId}.mp3`);
         const rawWavPath = path.join(workDir, `${fileId}-raw.wav`);
         const trimmedWavPath = path.join(workDir, `${fileId}-trimmed.wav`);
 
-        await synthesizeSpeechToFile({
-          text,
+        const {rawWords} = await synthesizeSpeechToFile({
+          text: spokenText,
           voice,
-          rate,
+          prosody,
           outputPath: mp3Path,
         });
 
-        const {durationSec} = await processSpeechClip({
+        const {durationSec, trimmedLeadSec} = await processSpeechClip({
           ffmpegPath,
           inputMp3Path: mp3Path,
           rawWavPath,
@@ -202,9 +228,17 @@ export async function prepareQuizVideoJob({
           outputWavPath: finalWavPath,
         });
 
+        const words = alignDisplayWords({
+          displayText: alignSource,
+          rawWords,
+          durationSec,
+          trimmedLeadSec,
+        });
+
         return {
           src: `${server.baseUrl}/${finalFileName}`,
           durationSec,
+          words,
         };
       } catch (err) {
         if (!allowSilentFallback) {
@@ -222,21 +256,30 @@ export async function prepareQuizVideoJob({
         return {
           src: `${server.baseUrl}/${finalFileName}`,
           durationSec,
+          words: alignDisplayWords({
+            displayText: alignSource,
+            rawWords: [],
+            durationSec,
+            trimmedLeadSec: 0,
+          }),
         };
       }
     };
 
     let globalCursorFrames = 0;
 
-    // Optional Intro
+    // Intro (with BIG title hook displayed together!) OR standalone 2.4s title card
     let intro: PreparedCardSection | null = null;
+    let titleOnlyDurationFrames = 0;
     if (cleanIntro) {
-      const introAudio = await makeClip(
-        "intro",
-        cleanIntro,
-        Math.min(4.0, Math.max(1.8, cleanIntro.length / 25)),
-      );
-      const introDurFrames = toFrames(introAudio.durationSec) + toFrames(0.18);
+      const introAudio = await makeClip({
+        fileId: "intro",
+        spokenText: cleanIntro,
+        displayText: cleanIntro,
+        prosody: voicePresets.intro,
+        fallbackDurationSec: Math.min(3.5, Math.max(1.8, cleanIntro.length / 26)),
+      });
+      const introDurFrames = toFrames(introAudio.durationSec) + toFrames(0.12);
       intro = {
         text: cleanIntro,
         startFrame: globalCursorFrames,
@@ -244,6 +287,9 @@ export async function prepareQuizVideoJob({
         audio: introAudio,
       };
       globalCursorFrames += introDurFrames + toFrames(GAP_AFTER_INTRO_SEC);
+    } else if (titleText.trim()) {
+      titleOnlyDurationFrames = toFrames(TITLE_ONLY_SEC);
+      globalCursorFrames += titleOnlyDurationFrames;
     }
 
     const preparedQuestions: PreparedQuestion[] = [];
@@ -257,50 +303,51 @@ export async function prepareQuizVideoJob({
 
       let relCursor = 0;
 
-      // 1. "प्रश्न संख्या 1"
-      const qNumAudio = await makeClip(
-        `q${index}-num`,
-        `प्रश्न संख्या ${index}`,
-        1.1,
-      );
+      // 1. Short snappy "प्रश्न 1"
+      const qNumAudio = await makeClip({
+        fileId: `q${index}-num`,
+        spokenText: `प्रश्न ${index}`,
+        prosody: voicePresets.options,
+        fallbackDurationSec: 0.65,
+      });
       const qNumStartFrame = relCursor;
       const qNumDurationFrames = toFrames(qNumAudio.durationSec);
       relCursor += qNumDurationFrames + toFrames(GAP_AFTER_QNUM_SEC);
 
-      // 2. Question text
-      const questionAudio = await makeClip(
-        `q${index}-question`,
-        q.question,
-        Math.min(5.0, Math.max(1.8, q.question.length / 40)),
-      );
+      // 2. Question text (with word boundaries!)
+      const questionAudio = await makeClip({
+        fileId: `q${index}-question`,
+        spokenText: q.question,
+        displayText: q.question,
+        prosody: voicePresets.question,
+        fallbackDurationSec: Math.min(4.0, Math.max(1.8, q.question.length / 22)),
+      });
       const questionStartFrame = relCursor;
       const questionDurationFrames = toFrames(questionAudio.durationSec);
       relCursor += questionDurationFrames + toFrames(GAP_AFTER_QUESTION_SEC);
 
-      // 3. Options A..D (if readOptions is ON)
+      // 3. Options A..D (separate crisp clips, each slides in when spoken!)
       const optionStartFrames: [number, number, number, number] = [0, 0, 0, 0];
       const optionDurationFrames: [number, number, number, number] = [1, 1, 1, 1];
+      const emptyClip: AudioClipTiming = {src: "", durationSec: 0, words: []};
       const optionAudios: [
         AudioClipTiming,
         AudioClipTiming,
         AudioClipTiming,
         AudioClipTiming,
-      ] = [
-        {src: "", durationSec: 0},
-        {src: "", durationSec: 0},
-        {src: "", durationSec: 0},
-        {src: "", durationSec: 0},
-      ];
+      ] = [emptyClip, emptyClip, emptyClip, emptyClip];
 
       if (readOptions) {
         for (let i = 0; i < 4; i++) {
           const letter = OPTION_LETTERS[i];
           const optText = q.options[i];
-          const clip = await makeClip(
-            `q${index}-opt-${letter}`,
-            `${letter}, ${optText}`,
-            1.0,
-          );
+          const clip = await makeClip({
+            fileId: `q${index}-opt-${letter}`,
+            spokenText: `${letter}, ${optText}`,
+            displayText: optText,
+            prosody: voicePresets.options,
+            fallbackDurationSec: 0.85,
+          });
           optionStartFrames[i] = relCursor;
           const durFrames = toFrames(clip.durationSec);
           optionDurationFrames[i] = durFrames;
@@ -313,23 +360,25 @@ export async function prepareQuizVideoJob({
         relCursor += toFrames(GAP_BEFORE_COUNTDOWN_SEC);
       }
 
-      // 4. 3-second countdown
+      // 4. 3-second big circular countdown
       const countdownStartFrame = relCursor;
       const countdownDurationFrames = COUNTDOWN_SEC * FPS;
       relCursor += countdownDurationFrames;
 
-      // 5. Answer reveal: "सही उत्तर है ..."
-      const answerAudio = await makeClip(
-        `q${index}-answer`,
-        `सही उत्तर है ${q.answer}, ${correctOptionText}`,
-        1.6,
-      );
-      const answerStartFrame = relCursor;
+      // 5. Ding FIRST, then excited "सही जवाब है... [जवाब]!"
+      const dingStartFrame = relCursor;
+      const answerStartFrame = relCursor + toFrames(DING_LEAD_IN_SEC);
+      const answerAudio = await makeClip({
+        fileId: `q${index}-answer`,
+        spokenText: `सही जवाब है... ${correctOptionText}!`,
+        prosody: voicePresets.answer,
+        fallbackDurationSec: 1.35,
+      });
       const answerDurationFrames = toFrames(answerAudio.durationSec);
       const holdAfterAnswerFrames = toFrames(
         isLastQuestion ? HOLD_AFTER_LAST_ANSWER_SEC : HOLD_AFTER_NORMAL_ANSWER_SEC,
       );
-      relCursor += answerDurationFrames + holdAfterAnswerFrames;
+      relCursor = answerStartFrame + answerDurationFrames + holdAfterAnswerFrames;
 
       const totalStartFrame = globalCursorFrames;
       const totalDurationFrames = relCursor;
@@ -353,6 +402,7 @@ export async function prepareQuizVideoJob({
         optionAudios,
         countdownStartFrame,
         countdownDurationFrames,
+        dingStartFrame,
         answerStartFrame,
         answerDurationFrames,
         answerAudio,
@@ -364,14 +414,16 @@ export async function prepareQuizVideoJob({
         (isLastQuestion ? 0 : toFrames(GAP_BETWEEN_QUESTIONS_SEC));
     }
 
-    // Optional Outro (plays after the 1.5s hold following the last answer!)
+    // Optional Outro
     let outro: PreparedCardSection | null = null;
     if (cleanOutro) {
-      const outroAudio = await makeClip(
-        "outro",
-        cleanOutro,
-        Math.min(4.0, Math.max(1.8, cleanOutro.length / 25)),
-      );
+      const outroAudio = await makeClip({
+        fileId: "outro",
+        spokenText: cleanOutro,
+        displayText: cleanOutro,
+        prosody: voicePresets.outro,
+        fallbackDurationSec: Math.min(3.5, Math.max(1.8, cleanOutro.length / 26)),
+      });
       const outroDurFrames =
         toFrames(outroAudio.durationSec) + toFrames(HOLD_AFTER_OUTRO_SEC);
       outro = {
@@ -391,6 +443,10 @@ export async function prepareQuizVideoJob({
       totalDurationFrames: Math.max(1, globalCursorFrames),
       tickSoundFile: "sfx/tick.wav",
       dingSoundFile: "sfx/ding.wav",
+      titleText: titleText.trim(),
+      brandName: brandName.trim() || DEFAULT_BRAND_NAME,
+      brandLogoSrc: brandLogoSrc || DEFAULT_BRAND_LOGO_STATIC,
+      titleOnlyDurationFrames,
       intro,
       outro,
       questions: preparedQuestions,

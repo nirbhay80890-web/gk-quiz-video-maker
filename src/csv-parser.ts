@@ -1,15 +1,31 @@
-import {checkQuestionFitOnVertical} from "../remotion/layout";
-import type {OptionLetter, QuizQuestionInput} from "../remotion/types";
+import {
+  DEFAULT_BRAND_LOGO_STATIC,
+  DEFAULT_BRAND_NAME,
+  DEFAULT_VIDEO_TITLE,
+  checkQuestionFitOnVertical,
+} from "../remotion/layout";
+import {
+  type OptionLetter,
+  type QuizQuestionInput,
+  type QuizVideoProps,
+  type VoicePresets,
+  type WordTiming,
+} from "../remotion/types";
 
 export const DEFAULT_INTRO_TEXT =
-  "नमस्कार दोस्तों! आज के जीके क्विज़ में आपका स्वागत है। आइए देखते हैं आप कितने सवालों के सही जवाब देते हैं!";
+  "आज का चैलेंज! देखते हैं 5 में से कितने सही जवाब देते हो?";
 
 export const DEFAULT_OUTRO_TEXT =
-  "वीडियो पसंद आया हो तो लाइक करें और चैनल को सब्सक्राइब करना न भूलें!";
+  "कितने सही हुए? कमेंट में लिखो और सब्सक्राइब करो!";
 
-export const DEFAULT_STAGE2_CSV = `Question,A,B,C,D,Answer
-भारत का राष्ट्रीय पशु कौन सा है?,शेर,बाघ,हाथी,मोर,B
-"भारतीय संविधान की किस अनुसूची के अंतर्गत केंद्र और राज्यों के बीच विधायी शक्तियों का विस्तृत विभाजन संघ सूची, राज्य सूची और समवर्ती सूची के रूप में किया गया है, तथा वर्ष 1950 में संविधान लागू होने के समय इस अनुसूची में मूल रूप से कितने विषय संघ सूची में शामिल थे और बाद के संशोधनों में इसका ऐतिहासिक महत्व किस प्रकार बढ़ा?",पाँचवीं अनुसूची (87 विषय),सातवीं अनुसूची (97 विषय),आठवीं अनुसूची (66 विषय),ग्यारहवीं अनुसूची (47 विषय),B`;
+export const DEFAULT_RIVERS_CSV = `Question,A,B,C,D,Answer
+भारत की सबसे लंबी नदी कौन सी है?,यमुना,गंगा,गोदावरी,ब्रह्मपुत्र,B
+दक्षिण भारत की गंगा किसे कहा जाता है?,कृष्णा,कावेरी,गोदावरी,नर्मदा,C
+कौन सी नदी पश्चिम की ओर बहकर अरब सागर में मिलती है?,महानदी,नर्मदा,कृष्णा,कावेरी,B
+बिहार का शोक किस नदी को कहा जाता है?,गंडक,सोन,कोसी,घाघरा,C
+विश्व का सबसे बड़ा नदी द्वीप माजुली किस नदी पर स्थित है?,गंगा,ब्रह्मपुत्र,सिंधु,सतलुज,B`;
+
+export const DEFAULT_STAGE2_CSV = DEFAULT_RIVERS_CSV;
 
 export type QuestionWarning = {
   questionIndex: number; // 1-based
@@ -30,10 +46,6 @@ function stripBom(raw: string): string {
   return raw.startsWith("\uFEFF") ? raw.slice(1) : raw;
 }
 
-/**
- * Full RFC 4180 parser supporting quoted fields, embedded commas, escaped quotes (""),
- * embedded newlines inside quotes, CRLF/LF, and tab delimiter (Google Sheets paste).
- */
 function parseDelimitedRows(
   text: string,
   delimiter: "," | "\t",
@@ -148,7 +160,6 @@ export function parseQuizInput(rawInput: string): ParseQuizResult {
     errors.push(parseError);
   }
 
-  // Skip completely empty rows
   const nonEmptyRows = rows.filter((r) => r.fields.some((f) => f.trim().length > 0));
   if (nonEmptyRows.length === 0) {
     return {
@@ -235,19 +246,18 @@ export function parseQuizInput(rawInput: string): ParseQuizResult {
       answer: rawAns as OptionLetter,
     });
 
-    // Non-blocking fit check at 40px question floor & 44px options on 1080x1920
     const fit = checkQuestionFitOnVertical(questionText, options);
     if (fit.questionMightOverflow) {
       warnings.push({
         questionIndex: qIndex,
         lineNumber: lineNo,
-        message: `सवाल ${qIndex} (पंक्ति ${lineNo}) बहुत लंबा है (${questionText.length} अक्षर)। 40px पर लगभग ${fit.questionLines} पंक्तियों में आ रहा है और card से बाहर जा सकता है — इसे थोड़ा छोटा करें।`,
+        message: `सवाल ${qIndex} (पंक्ति ${lineNo}) बहुत लंबा है (${questionText.length} अक्षर)। अक्षर ${fit.questionFontSize}px तक छोटे किए जाएँगे — फिर भी थोड़ा छोटा करने पर बेहतर दिखेगा।`,
       });
-    } else if (fit.longOptionLetters.length > 0) {
+    } else if (fit.shrunkOptions) {
       warnings.push({
         questionIndex: qIndex,
         lineNumber: lineNo,
-        message: `सवाल ${qIndex} (पंक्ति ${lineNo}): Option ${fit.longOptionLetters.join(", ")} 44px पर 2 से ज़्यादा पंक्तियों में जा रहा है — छोटा करने पर ज़्यादा साफ़ दिखेगा।`,
+        message: `सवाल ${qIndex} (पंक्ति ${lineNo}): कोई option लंबा होने से text ${fit.optionFontSize}px तक छोटा होगा (छोटे options 52–54px पर दिखेंगे)।`,
       });
     }
   }
@@ -260,89 +270,137 @@ export function parseQuizInput(rawInput: string): ParseQuizResult {
   };
 }
 
-/**
- * Build instant offline preview props for @remotion/player before TTS is synthesized.
- */
+function estimateWords(text: string, durationSec: number): WordTiming[] {
+  const tokens = text.trim().split(/\s+/).filter(Boolean);
+  if (tokens.length === 0) return [];
+  const totalChars = Math.max(
+    1,
+    tokens.reduce((sum, t) => sum + t.length, 0),
+  );
+  let cursor = 0;
+  return tokens.map((tok) => {
+    const share = (tok.length / totalChars) * durationSec;
+    const startSec = cursor;
+    const endSec = Math.min(durationSec, cursor + Math.max(0.06, share));
+    cursor = endSec;
+    return {text: tok, startSec, endSec};
+  });
+}
+
 export function buildPreviewVideoProps({
+  titleText = DEFAULT_VIDEO_TITLE,
+  brandName = DEFAULT_BRAND_NAME,
+  brandLogoSrc = DEFAULT_BRAND_LOGO_STATIC,
   introText,
   outroText,
   questions,
   readOptions,
-  speechRate,
+  voicePresets,
 }: {
+  titleText?: string;
+  brandName?: string;
+  brandLogoSrc?: string;
   introText: string;
   outroText: string;
   questions: QuizQuestionInput[];
   readOptions: boolean;
-  speechRate: string;
-}) {
+  voicePresets: VoicePresets;
+}): QuizVideoProps {
   const FPS = 30;
   const WIDTH = 1080;
   const HEIGHT = 1920;
 
-  // Estimate speaking duration from text length and rate
-  const pctMatch = /^([+-]?\d+)%$/.exec(speechRate.trim());
-  const rateFactor = pctMatch ? Math.max(0.6, 1 + Number(pctMatch[1]) / 100) : 1.15;
-  const estimateSec = (text: string, minSec = 0.8) =>
-    Math.max(minSec, text.trim().length / (13.5 * rateFactor));
+  const estimateSec = (text: string, ratePct: number, minSec = 0.6) => {
+    const rateFactor = Math.max(0.6, 1 + ratePct / 100);
+    return Math.max(minSec, text.trim().length / (14.5 * rateFactor));
+  };
   const toFrames = (sec: number) => Math.max(1, Math.ceil(sec * FPS));
 
   let cursor = 0;
-  const emptyAudio = {src: "", durationSec: 0};
-
   let intro = null;
+  let titleOnlyDurationFrames = 0;
   const cleanIntro = introText.trim();
+
   if (cleanIntro) {
-    const durFrames = toFrames(estimateSec(cleanIntro, 1.8));
+    const durSec = estimateSec(cleanIntro, voicePresets.intro.rate, 1.8);
+    const durFrames = toFrames(durSec) + toFrames(0.12);
     intro = {
       text: cleanIntro,
       startFrame: cursor,
       durationFrames: durFrames,
-      audio: emptyAudio,
+      audio: {src: "", durationSec: durSec, words: estimateWords(cleanIntro, durSec)},
     };
-    cursor += durFrames + toFrames(0.18);
+    cursor += durFrames + toFrames(0.14);
+  } else if (titleText.trim()) {
+    titleOnlyDurationFrames = toFrames(2.4);
+    cursor += titleOnlyDurationFrames;
   }
 
   const preparedQuestions = questions.map((q, idx) => {
     const answerIndex = (["A", "B", "C", "D"] as const).indexOf(q.answer);
+    const correctText = q.options[answerIndex];
     let rel = 0;
 
-    const qNumDur = toFrames(estimateSec(`प्रश्न संख्या ${idx + 1}`, 0.85));
+    const qNumSec = estimateSec(`प्रश्न ${idx + 1}`, voicePresets.options.rate, 0.55);
+    const qNumDur = toFrames(qNumSec);
     const qNumStart = rel;
-    rel += qNumDur + toFrames(0.1);
+    rel += qNumDur + toFrames(0.06);
 
-    const qDur = toFrames(estimateSec(q.question, 1.5));
+    const qSec = estimateSec(q.question, voicePresets.question.rate, 1.4);
+    const qDur = toFrames(qSec);
     const qStart = rel;
-    rel += qDur + toFrames(0.14);
+    rel += qDur + toFrames(0.08);
 
     const optionStartFrames: [number, number, number, number] = [0, 0, 0, 0];
     const optionDurationFrames: [number, number, number, number] = [1, 1, 1, 1];
+    const emptyClip = {src: "", durationSec: 0, words: [] as WordTiming[]};
+    const optionAudios: [
+      typeof emptyClip,
+      typeof emptyClip,
+      typeof emptyClip,
+      typeof emptyClip,
+    ] = [emptyClip, emptyClip, emptyClip, emptyClip];
+
     if (readOptions) {
       for (let i = 0; i < 4; i++) {
+        const optSec = estimateSec(
+          `${["A", "B", "C", "D"][i]}, ${q.options[i]}`,
+          voicePresets.options.rate,
+          0.65,
+        );
         optionStartFrames[i] = rel;
-        const dur = toFrames(estimateSec(`${["A", "B", "C", "D"][i]}, ${q.options[i]}`, 0.75));
+        const dur = toFrames(optSec);
         optionDurationFrames[i] = dur;
-        rel += dur + toFrames(i < 3 ? 0.08 : 0.12);
+        optionAudios[i] = {
+          src: "",
+          durationSec: optSec,
+          words: estimateWords(q.options[i], optSec),
+        };
+        rel += dur + toFrames(i < 3 ? 0.05 : 0.08);
       }
     } else {
-      rel += toFrames(0.12);
+      rel += toFrames(0.08);
     }
 
     const countdownStart = rel;
     const countdownDur = 3 * FPS;
     rel += countdownDur;
 
-    const answerDur = toFrames(
-      estimateSec(`सही उत्तर है ${q.answer}, ${q.options[answerIndex]}`, 1.4),
+    const dingStartFrame = rel;
+    const answerStart = rel + toFrames(0.2);
+    const ansSec = estimateSec(
+      `सही जवाब है... ${correctText}!`,
+      voicePresets.answer.rate,
+      1.2,
     );
-    const answerStart = rel;
+    const answerDur = toFrames(ansSec);
     const isLast = idx === questions.length - 1;
-    const holdAfterAnswerFrames = toFrames(isLast ? 1.5 : 0.45);
-    rel += answerDur + holdAfterAnswerFrames;
+    const holdAfterAnswerFrames = toFrames(isLast ? 1.1 : 0.26);
+    rel = answerStart + answerDur + holdAfterAnswerFrames;
 
     const totalStartFrame = cursor;
     const totalDurationFrames = rel;
-    cursor += totalDurationFrames + (isLast ? 0 : toFrames(0.12));
+    cursor += totalDurationFrames + (isLast ? 0 : toFrames(0.06));
 
     return {
       index: idx + 1,
@@ -354,23 +412,23 @@ export function buildPreviewVideoProps({
       totalDurationFrames,
       qNumStartFrame: qNumStart,
       qNumDurationFrames: qNumDur,
-      qNumAudio: emptyAudio,
+      qNumAudio: {src: "", durationSec: qNumSec, words: []},
       questionStartFrame: qStart,
       questionDurationFrames: qDur,
-      questionAudio: emptyAudio,
+      questionAudio: {
+        src: "",
+        durationSec: qSec,
+        words: estimateWords(q.question, qSec),
+      },
       optionStartFrames,
       optionDurationFrames,
-      optionAudios: [emptyAudio, emptyAudio, emptyAudio, emptyAudio] as [
-        {src: string; durationSec: number},
-        {src: string; durationSec: number},
-        {src: string; durationSec: number},
-        {src: string; durationSec: number},
-      ],
+      optionAudios,
       countdownStartFrame: countdownStart,
       countdownDurationFrames: countdownDur,
+      dingStartFrame,
       answerStartFrame: answerStart,
       answerDurationFrames: answerDur,
-      answerAudio: emptyAudio,
+      answerAudio: {src: "", durationSec: ansSec, words: []},
       holdAfterAnswerFrames,
     };
   });
@@ -378,14 +436,15 @@ export function buildPreviewVideoProps({
   let outro = null;
   const cleanOutro = outroText.trim();
   if (cleanOutro) {
-    const durFrames = toFrames(estimateSec(cleanOutro, 1.8));
+    const outroSec = estimateSec(cleanOutro, voicePresets.outro.rate, 1.8);
+    const durFrames = toFrames(outroSec) + toFrames(0.35);
     outro = {
       text: cleanOutro,
       startFrame: cursor,
       durationFrames: durFrames,
-      audio: emptyAudio,
+      audio: {src: "", durationSec: outroSec, words: estimateWords(cleanOutro, outroSec)},
     };
-    cursor += durFrames + toFrames(0.5);
+    cursor += durFrames;
   }
 
   return {
@@ -396,8 +455,13 @@ export function buildPreviewVideoProps({
     totalDurationFrames: Math.max(1, cursor),
     tickSoundFile: "sfx/tick.wav",
     dingSoundFile: "sfx/ding.wav",
+    titleText: titleText.trim(),
+    brandName: brandName.trim() || DEFAULT_BRAND_NAME,
+    brandLogoSrc: brandLogoSrc || DEFAULT_BRAND_LOGO_STATIC,
+    titleOnlyDurationFrames,
     intro,
     outro,
     questions: preparedQuestions,
+    isPreview: true,
   };
 }

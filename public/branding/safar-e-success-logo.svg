@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1e3a8a"/>
+      <stop offset="100%" stop-color="#0f172a"/>
+    </linearGradient>
+    <linearGradient id="goldGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fde047"/>
+      <stop offset="50%" stop-color="#f59e0b"/>
+      <stop offset="100%" stop-color="#ea580c"/>
+    </linearGradient>
+  </defs>
+  <circle cx="128" cy="128" r="120" fill="url(#bgGrad)" stroke="url(#goldGrad)" stroke-width="12"/>
+  <circle cx="128" cy="128" r="102" fill="none" stroke="rgba(255,255,255,0.22)" stroke-width="2.5" stroke-dasharray="6 6"/>
+  <!-- Rising mountain peak / arrow representing journey to success -->
+  <path d="M58 170 L108 92 L134 128 L164 78 L198 170 Z" fill="rgba(251,191,36,0.16)" stroke="url(#goldGrad)" stroke-width="7" stroke-linejoin="round"/>
+  <!-- Star at summit -->
+  <polygon points="164,46 170,61 186,61 173,70 178,85 164,76 150,85 155,70 142,61 158,61" fill="#fde047"/>
+  <!-- Monogram SES -->
+  <text x="128" y="206" text-anchor="middle" font-family="Noto Sans, Arial, sans-serif" font-size="38" font-weight="800" fill="#ffffff" letter-spacing="4">SES</text>
+</svg>

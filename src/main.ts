@@ -17,6 +17,7 @@ import {
   RENDER_VIDEO_CHANNEL,
   SAVE_SAMPLE_CSV_CHANNEL,
   SELECT_CSV_FILE_CHANNEL,
+  SELECT_LOGO_FILE_CHANNEL,
   SELECT_RENDER_OUTPUT_CHANNEL,
   type RenderRequest,
   type RenderResult,
@@ -38,7 +39,6 @@ function handleSquirrelEvent(): boolean {
     return false;
   }
 
-  // Normal launch right after installation
   if (squirrelEvent === "--squirrel-firstrun") {
     return false;
   }
@@ -126,11 +126,20 @@ function assertTrustedSender(event: IpcMainInvokeEvent): void {
   }
 }
 
+function getImageMimeType(filePath: string): string {
+  const ext = path.extname(filePath).toLowerCase();
+  if (ext === ".png") return "image/png";
+  if (ext === ".jpg" || ext === ".jpeg") return "image/jpeg";
+  if (ext === ".webp") return "image/webp";
+  if (ext === ".svg") return "image/svg+xml";
+  return "image/png";
+}
+
 function createWindow(): void {
   mainWindow = new BrowserWindow({
     title: "GK Quiz Video Maker",
-    width: 1240,
-    height: 850,
+    width: 1280,
+    height: 860,
     minWidth: 960,
     minHeight: 680,
     backgroundColor: "#020617",
@@ -189,6 +198,47 @@ ipcMain.handle(SELECT_CSV_FILE_CHANNEL, async (event: IpcMainInvokeEvent) => {
   }
 });
 
+ipcMain.handle(SELECT_LOGO_FILE_CHANNEL, async (event: IpcMainInvokeEvent) => {
+  assertTrustedSender(event);
+
+  const options = {
+    title: "Logo image चुनें",
+    filters: [{name: "Images", extensions: ["png", "jpg", "jpeg", "webp", "svg"]}],
+    properties: ["openFile"] as ("openFile")[],
+  };
+  const result = mainWindow
+    ? await dialog.showOpenDialog(mainWindow, options)
+    : await dialog.showOpenDialog(options);
+
+  if (result.canceled || result.filePaths.length === 0) {
+    return {canceled: true, filePath: null, dataUrl: null};
+  }
+
+  const filePath = result.filePaths[0];
+  try {
+    const buf = await readFile(filePath);
+    if (buf.byteLength > 3 * 1024 * 1024) {
+      return {
+        canceled: false,
+        filePath,
+        dataUrl: null,
+        error: "Logo image 3 MB से छोटी होनी चाहिए।",
+      };
+    }
+    const mime = getImageMimeType(filePath);
+    const dataUrl = `data:${mime};base64,${buf.toString("base64")}`;
+    return {canceled: false, filePath, dataUrl};
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    return {
+      canceled: false,
+      filePath,
+      dataUrl: null,
+      error: `Logo पढ़ने में दिक्कत आई: ${message}`,
+    };
+  }
+});
+
 ipcMain.handle(
   SAVE_SAMPLE_CSV_CHANNEL,
   async (event: IpcMainInvokeEvent, content: string) => {
@@ -208,7 +258,6 @@ ipcMain.handle(
       return {canceled: true, outputPath: null};
     }
 
-    // Write with UTF-8 BOM so Excel opens Hindi characters cleanly!
     const bom = "\uFEFF";
     await writeFile(
       result.filePath,
@@ -273,11 +322,14 @@ ipcMain.handle(
       isPackaged: app.isPackaged,
       outputPath: input.outputPath,
       projectRoot: app.getAppPath(),
+      titleText: input.titleText,
+      brandName: input.brandName,
+      brandLogoSrc: input.brandLogoSrc,
       introText: input.introText ?? "",
       outroText: input.outroText ?? "",
       questions: input.questions,
       readOptions: input.readOptions ?? true,
-      speechRate: input.speechRate ?? "+15%",
+      voicePresets: input.voicePresets,
       onUpdate: sendRenderUpdate,
       cancelSignal,
     });

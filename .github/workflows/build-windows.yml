@@ -103,13 +103,13 @@ jobs:
           $ffmpeg = (Resolve-Path "out\GKQuizVideoMaker-win32-x64\resources\app.asar.unpacked\node_modules\@remotion\compositor-win32-x64-msvc\ffmpeg.exe").Path
           & $ffmpeg -hide_banner -i $outVideo -vn -af "loudnorm=I=-14:TP=-1.2:LRA=11:print_format=json" -f null - 2>&1 | Select-String -Pattern "input_i|input_tp|input_lra"
 
-          Copy-Item $outVideo "stage2-integration-test.mp4"
+          Copy-Item $outVideo "sample-5q-rivers-v0.3.0.mp4"
 
       - name: Upload integration test video artifact
         uses: actions/upload-artifact@v4
         with:
-          name: stage2-integration-test-video
-          path: stage2-integration-test.mp4
+          name: sample-5q-rivers-v0.3.0
+          path: sample-5q-rivers-v0.3.0.mp4
           retention-days: 14
 
       - name: Locate Setup.exe installer
@@ -132,24 +132,27 @@ jobs:
           if ("${{ github.ref }}" -like "refs/tags/*") {
             $tag = "${{ github.ref_name }}"
           } else {
-            $tag = "stage-2-v0.2.0"
+            $tag = "part-1-v0.3.0"
           }
           Write-Host "Release tag: $tag"
           "tag=$tag" >> $env:GITHUB_OUTPUT
 
-      - name: Publish Setup.exe to GitHub Releases
+      - name: Publish Setup.exe and Sample Video to GitHub Releases
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.release_tag.outputs.tag }}
-          name: "GK Quiz Video Maker — Stage 2 (${{ steps.release_tag.outputs.tag }})"
+          name: "GK Quiz Video Maker — हिस्सा 1 (${{ steps.release_tag.outputs.tag }})"
           body: |
-            Windows x64 installer **v0.2.0** (runs on Windows 11 x64 and Snapdragon ARM64 via emulation).
+            Windows x64 installer **v0.3.0** (हिस्सा 1: आवाज़, Animation, Layout) + **5-question sample MP4** (`sample-5q-rivers-v0.3.0.mp4`).
 
-            - File size: ${{ steps.installer.outputs.size_mb }} MB
-            - Includes Intro/Outro form, UTF-8 BOM CSV & Google Sheets TSV import, Hindi validation errors & fit warnings, live in-app 9:16 preview, >=40px question / 44px option layout, full answer text bar, 1.5s hold after last answer, and final two-pass -14 LUFS loudness normalization.
-            - Verified with `--integration-render-test` on Windows x64 after packaging.
+            - Installer size: ${{ steps.installer.outputs.size_mb }} MB
+            - Expressive per-part `hi-IN-SwaraNeural` prosody (rate/pitch/volume sliders) + `msedge-tts` `wordBoundaryEnabled` word-by-word reveal & highlight
+            - Pure Remotion animations: option slide-ins, big center circular countdown timer, confetti + flash reveal, smooth question transitions, subtle moving background
+            - Big opening Title hook, persistent **Safar e Success** header with custom logo upload, compact question card, big >=52px options, no "ध्यान से सुनिए" strip
+            - Two-pass **-14 LUFS** normalization verified on Windows x64 CI
           draft: false
           prerelease: true
           make_latest: "true"
           files: |
             ${{ steps.installer.outputs.path }}
+            sample-5q-rivers-v0.3.0.mp4
