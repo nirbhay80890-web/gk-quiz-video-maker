@@ -565,7 +565,7 @@ const IntroOrTitleScene: React.FC<{
         </div>
       ) : null}
 
-      {section ? (
+      {section && section.text.trim() ? (
         <div
           style={{
             width: "100%",
@@ -652,32 +652,34 @@ const OutroScene: React.FC<{
         धन्यवाद!
       </div>
 
-      <div
-        style={{
-          width: "100%",
-          background: cardBg,
-          color: cardTextColor,
-          borderRadius: template.questionRadius,
-          padding: "40px 36px",
-          border: `5px solid ${template.questionBorder}`,
-          boxShadow: template.questionShadow,
-          opacity: 1,
-          transform: `translateY(${interpolate(appear, [0, 1], [16, 0])}px)`,
-        }}
-      >
-        <WordSyncedText
-          text={section.text}
-          words={section.audio.words}
-          relativeSec={relativeSec}
-          isSpeechActive={isSpeaking}
-          fontSize={getCardBodyFontSize(section.text)}
-          lineHeight={1.36}
-          textAlign="center"
-          baseColor={cardTextColor}
-          highlightBg={template.outroHighlightBg}
-          highlightColor={template.outroHighlightText}
-        />
-      </div>
+      {section.text.trim() ? (
+        <div
+          style={{
+            width: "100%",
+            background: cardBg,
+            color: cardTextColor,
+            borderRadius: template.questionRadius,
+            padding: "40px 36px",
+            border: `5px solid ${template.questionBorder}`,
+            boxShadow: template.questionShadow,
+            opacity: 1,
+            transform: `translateY(${interpolate(appear, [0, 1], [16, 0])}px)`,
+          }}
+        >
+          <WordSyncedText
+            text={section.text}
+            words={section.audio.words}
+            relativeSec={relativeSec}
+            isSpeechActive={isSpeaking}
+            fontSize={getCardBodyFontSize(section.text)}
+            lineHeight={1.36}
+            textAlign="center"
+            baseColor={cardTextColor}
+            highlightBg={template.outroHighlightBg}
+            highlightColor={template.outroHighlightText}
+          />
+        </div>
+      ) : null}
     </AbsoluteFill>
   );
 };
@@ -973,6 +975,19 @@ const QuestionScene: React.FC<{
         </Sequence>
       ) : null}
 
+      {!isPreview &&
+      question.explanationAudio?.src &&
+      typeof question.explanationStartFrame === "number" &&
+      typeof question.explanationDurationFrames === "number" ? (
+        <Sequence
+          from={question.explanationStartFrame}
+          durationInFrames={question.explanationDurationFrames + 2}
+          name={`Q${question.index}-explanation-audio`}
+        >
+          <Audio src={question.explanationAudio.src} />
+        </Sequence>
+      ) : null}
+
       {/* Flash & Confetti on correct answer reveal */}
       {flashOpacity > 0 ? (
         <AbsoluteFill
@@ -1214,34 +1229,84 @@ const QuestionScene: React.FC<{
         }}
       >
         {isRevealed ? (
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              width: "100%",
-              padding: "26px 32px",
-              borderRadius: template.answerBannerRadius,
-              background: template.answerBannerBg,
-              border: `4px solid ${template.answerBannerBorder}`,
-              boxShadow: "0 16px 38px rgba(0, 0, 0, 0.34)",
-              color: template.answerBannerText,
-              textAlign: "center",
-              transform: `scale(${interpolate(revealSpring, [0, 1], [0.85, 1])})`,
-              opacity: interpolate(revealSpring, [0, 1], [0, 1]),
-            }}
-          >
-            <span
+          typeof question.explanationStartFrame === "number" &&
+          frame >= question.explanationStartFrame &&
+          question.explanation ? (
+            <div
               style={{
-                fontSize: answerBannerFontSize,
-                lineHeight: 1.22,
-                fontWeight: 800,
-                wordBreak: "break-word",
+                width: "100%",
+                display: "flex",
+                flexDirection: "column",
+                gap: 10,
               }}
             >
-              {answerBannerLabel}
-            </span>
-          </div>
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  width: "100%",
+                  padding: "10px 24px",
+                  borderRadius: template.answerBannerRadius,
+                  background: template.answerBannerBg,
+                  border: `3px solid ${template.answerBannerBorder}`,
+                  color: template.answerBannerText,
+                  fontSize: 34,
+                  fontWeight: 800,
+                  lineHeight: 1.18,
+                  textAlign: "center",
+                }}
+              >
+                {answerBannerLabel}
+              </div>
+              <div
+                style={{
+                  width: "100%",
+                  padding: "14px 24px",
+                  borderRadius: template.questionRadius > 24 ? 24 : template.questionRadius,
+                  background: template.isLightTheme ? "#ffffff" : "rgba(15, 23, 42, 0.94)",
+                  border: `3px solid ${template.logoRingColor}`,
+                  color: template.isLightTheme ? "#0f172a" : "#f8fafc",
+                  fontSize: question.explanation.length <= 75 ? 30 : 25,
+                  fontWeight: 700,
+                  lineHeight: 1.28,
+                  textAlign: "center",
+                  boxShadow: "0 12px 28px rgba(0, 0, 0, 0.3)",
+                }}
+              >
+                {question.explanation}
+              </div>
+            </div>
+          ) : (
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                width: "100%",
+                padding: "26px 32px",
+                borderRadius: template.answerBannerRadius,
+                background: template.answerBannerBg,
+                border: `4px solid ${template.answerBannerBorder}`,
+                boxShadow: "0 16px 38px rgba(0, 0, 0, 0.34)",
+                color: template.answerBannerText,
+                textAlign: "center",
+                transform: `scale(${interpolate(revealSpring, [0, 1], [0.85, 1])})`,
+                opacity: interpolate(revealSpring, [0, 1], [0, 1]),
+              }}
+            >
+              <span
+                style={{
+                  fontSize: answerBannerFontSize,
+                  lineHeight: 1.22,
+                  fontWeight: 800,
+                  wordBreak: "break-word",
+                }}
+              >
+                {answerBannerLabel}
+              </span>
+            </div>
+          )
         ) : isInCountdown ? (
           <TemplateTimer
             template={template}
@@ -1290,6 +1355,16 @@ function buildSpeechRanges(
     }
     if (q.answerAudio.src) {
       ranges.push({start: base + q.answerStartFrame, end: base + q.answerStartFrame + q.answerDurationFrames});
+    }
+    if (
+      q.explanationAudio?.src &&
+      typeof q.explanationStartFrame === "number" &&
+      typeof q.explanationDurationFrames === "number"
+    ) {
+      ranges.push({
+        start: base + q.explanationStartFrame,
+        end: base + q.explanationStartFrame + q.explanationDurationFrames,
+      });
     }
   }
 

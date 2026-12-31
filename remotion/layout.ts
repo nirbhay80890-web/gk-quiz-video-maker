@@ -57,16 +57,16 @@ export function getQuestionLineHeight(fontSize: number): number {
 export function getOptionFontSize(options: string[], isTwoCol = false): number {
   const maxLen = Math.max(...options.map((o) => o.trim().length));
   if (isTwoCol) {
-    if (maxLen <= 9) return 48;
-    if (maxLen <= 14) return 42;
-    if (maxLen <= 22) return 36;
-    return 30;
+    if (maxLen <= 9) return 54;
+    if (maxLen <= 14) return 46;
+    if (maxLen <= 22) return 40;
+    return 34;
   }
-  if (maxLen <= 12) return 56;
-  if (maxLen <= 20) return 52;
-  if (maxLen <= 32) return 44;
-  if (maxLen <= 48) return 38;
-  return VERTICAL_LAYOUT.minOptionFontSize;
+  if (maxLen <= 12) return 62;
+  if (maxLen <= 20) return 58;
+  if (maxLen <= 32) return 48;
+  if (maxLen <= 48) return 42;
+  return 38;
 }
 
 function estimateCharWidthEm(ch: string): number {

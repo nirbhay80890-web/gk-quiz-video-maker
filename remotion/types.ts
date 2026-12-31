@@ -1,5 +1,8 @@
 export type OptionLetter = "A" | "B" | "C" | "D";
 
+export type VoiceId = "hi-IN-SwaraNeural" | "hi-IN-MadhurNeural";
+export const DEFAULT_VOICE_ID: VoiceId = "hi-IN-SwaraNeural";
+
 export type TemplateId =
   | "tv-quiz-show"
   | "neon"
@@ -17,6 +20,7 @@ export type QuizQuestionInput = {
   question: string;
   options: [string, string, string, string];
   answer: OptionLetter;
+  explanation?: string;
 };
 
 export type WordTiming = {
@@ -71,6 +75,7 @@ export type PreparedQuestion = {
   options: [string, string, string, string];
   answer: OptionLetter;
   answerIndex: number; // 0..3
+  explanation?: string;
 
   totalStartFrame: number;
   totalDurationFrames: number;
@@ -95,6 +100,10 @@ export type PreparedQuestion = {
   answerDurationFrames: number;
   answerAudio: AudioClipTiming;
 
+  explanationStartFrame?: number;
+  explanationDurationFrames?: number;
+  explanationAudio?: AudioClipTiming;
+
   holdAfterAnswerFrames: number;
 };
 
@@ -105,6 +114,7 @@ export type QuizVideoProps = {
   templateId?: TemplateId;
   readOptions: boolean;
   speakQuestionNumber?: boolean;
+  showExplanation?: boolean;
   bgMusicEnabled?: boolean;
   bgMusicFile?: string;
   bgMusicIsExternalUrl?: boolean;

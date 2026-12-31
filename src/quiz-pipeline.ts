@@ -152,6 +152,9 @@ export async function prepareQuizVideoJob({
   projectRoot,
   readOptions = true,
   speakQuestionNumber = false,
+  showExplanation = false,
+  customIntroAudioPath = null,
+  customOutroAudioPath = null,
   bgMusicEnabled = true,
   bgMusicTrackId = DEFAULT_MUSIC_TRACK_ID,
   customMusicPath = null,
@@ -174,6 +177,9 @@ export async function prepareQuizVideoJob({
   projectRoot: string;
   readOptions?: boolean;
   speakQuestionNumber?: boolean;
+  showExplanation?: boolean;
+  customIntroAudioPath?: string | null;
+  customOutroAudioPath?: string | null;
   bgMusicEnabled?: boolean;
   bgMusicTrackId?: BgMusicTrackId;
   customMusicPath?: string | null;
@@ -206,12 +212,57 @@ export async function prepareQuizVideoJob({
   try {
     const cleanIntro = introText.trim();
     const cleanOutro = outroText.trim();
+    const hasCustomIntro = Boolean(customIntroAudioPath);
+    const hasCustomOutro = Boolean(customOutroAudioPath);
+    const expClipCount = showExplanation
+      ? questions.filter((q) => Boolean(q.explanation?.trim())).length
+      : 0;
     const clipsPerQuestion = (speakQuestionNumber ? 1 : 0) + (readOptions ? 4 : 0) + 2;
     const totalClips =
-      (cleanIntro ? 1 : 0) +
+      (cleanIntro || hasCustomIntro ? 1 : 0) +
       questions.length * clipsPerQuestion +
-      (cleanOutro ? 1 : 0);
+      expClipCount +
+      (cleanOutro || hasCustomOutro ? 1 : 0);
     let doneClips = 0;
+
+    const makeCustomAudioClip = async (
+      fileId: string,
+      inputAudioPath: string,
+      displayText: string,
+    ): Promise<AudioClipTiming> => {
+      if (!existsSync(inputAudioPath)) {
+        throw new Error(`Recorded audio file नहीं मिली: ${inputAudioPath}`);
+      }
+      doneClips += 1;
+      onStatus?.(`Recorded audio प्रोसेस हो रही है (${doneClips}/${totalClips})...`);
+      onProgress?.(Math.round((doneClips / Math.max(1, totalClips)) * 100));
+
+      const finalFileName = `${fileId}.wav`;
+      const finalWavPath = path.join(serveDir, finalFileName);
+      const rawWavPath = path.join(workDir, `${fileId}-raw.wav`);
+      const trimmedWavPath = path.join(workDir, `${fileId}-trimmed.wav`);
+
+      const {durationSec, trimmedLeadSec} = await processSpeechClip({
+        ffmpegPath,
+        inputMp3Path: inputAudioPath,
+        rawWavPath,
+        trimmedWavPath,
+        outputWavPath: finalWavPath,
+      });
+
+      return {
+        src: `${server.baseUrl}/${finalFileName}`,
+        durationSec,
+        words: displayText.trim()
+          ? alignDisplayWords({
+              displayText,
+              rawWords: [],
+              durationSec,
+              trimmedLeadSec,
+            })
+          : [],
+      };
+    };
 
     const makeClip = async ({
       fileId,
@@ -294,17 +345,20 @@ export async function prepareQuizVideoJob({
 
     let globalCursorFrames = 0;
 
-    // Intro (with BIG title hook displayed together!) OR standalone 2.4s title card
+    // Intro (custom recorded audio OR Edge TTS, with BIG title hook displayed together!) OR standalone 2.4s title card
     let intro: PreparedCardSection | null = null;
     let titleOnlyDurationFrames = 0;
-    if (cleanIntro) {
-      const introAudio = await makeClip({
-        fileId: "intro",
-        spokenText: cleanIntro,
-        displayText: cleanIntro,
-        prosody: voicePresets.intro,
-        fallbackDurationSec: Math.min(3.5, Math.max(1.8, cleanIntro.length / 26)),
-      });
+    if (cleanIntro || hasCustomIntro) {
+      const introAudio =
+        hasCustomIntro && customIntroAudioPath
+          ? await makeCustomAudioClip("intro", customIntroAudioPath, cleanIntro)
+          : await makeClip({
+              fileId: "intro",
+              spokenText: cleanIntro,
+              displayText: cleanIntro,
+              prosody: voicePresets.intro,
+              fallbackDurationSec: Math.min(3.5, Math.max(1.8, cleanIntro.length / 26)),
+            });
       const introDurFrames = toFrames(introAudio.durationSec) + toFrames(0.12);
       intro = {
         text: cleanIntro,
@@ -405,10 +459,31 @@ export async function prepareQuizVideoJob({
         fallbackDurationSec: 1.35,
       });
       const answerDurationFrames = toFrames(answerAudio.durationSec);
+      relCursor = answerStartFrame + answerDurationFrames;
+
+      // 6. Optional Explanation (default OFF)
+      const cleanExplanation = (q.explanation ?? "").trim();
+      let explanationStartFrame: number | undefined;
+      let explanationDurationFrames: number | undefined;
+      let explanationAudio: AudioClipTiming | undefined;
+      if (showExplanation && cleanExplanation) {
+        const expGapFrames = toFrames(0.14);
+        explanationAudio = await makeClip({
+          fileId: `q${index}-explanation`,
+          spokenText: cleanExplanation,
+          displayText: cleanExplanation,
+          prosody: voicePresets.outro,
+          fallbackDurationSec: Math.min(4.0, Math.max(1.5, cleanExplanation.length / 22)),
+        });
+        explanationStartFrame = relCursor + expGapFrames;
+        explanationDurationFrames = toFrames(explanationAudio.durationSec);
+        relCursor = explanationStartFrame + explanationDurationFrames;
+      }
+
       const holdAfterAnswerFrames = toFrames(
         isLastQuestion ? HOLD_AFTER_LAST_ANSWER_SEC : HOLD_AFTER_NORMAL_ANSWER_SEC,
       );
-      relCursor = answerStartFrame + answerDurationFrames + holdAfterAnswerFrames;
+      relCursor += holdAfterAnswerFrames;
 
       const totalStartFrame = globalCursorFrames;
       const totalDurationFrames = relCursor;
@@ -419,6 +494,7 @@ export async function prepareQuizVideoJob({
         options: q.options,
         answer: q.answer,
         answerIndex,
+        explanation: cleanExplanation || undefined,
         totalStartFrame,
         totalDurationFrames,
         qNumStartFrame,
@@ -436,6 +512,9 @@ export async function prepareQuizVideoJob({
         answerStartFrame,
         answerDurationFrames,
         answerAudio,
+        explanationStartFrame,
+        explanationDurationFrames,
+        explanationAudio,
         holdAfterAnswerFrames,
       });
 
@@ -444,16 +523,19 @@ export async function prepareQuizVideoJob({
         (isLastQuestion ? 0 : toFrames(GAP_BETWEEN_QUESTIONS_SEC));
     }
 
-    // Optional Outro
+    // Optional Outro (custom recorded audio OR Edge TTS)
     let outro: PreparedCardSection | null = null;
-    if (cleanOutro) {
-      const outroAudio = await makeClip({
-        fileId: "outro",
-        spokenText: cleanOutro,
-        displayText: cleanOutro,
-        prosody: voicePresets.outro,
-        fallbackDurationSec: Math.min(3.5, Math.max(1.8, cleanOutro.length / 26)),
-      });
+    if (cleanOutro || hasCustomOutro) {
+      const outroAudio =
+        hasCustomOutro && customOutroAudioPath
+          ? await makeCustomAudioClip("outro", customOutroAudioPath, cleanOutro)
+          : await makeClip({
+              fileId: "outro",
+              spokenText: cleanOutro,
+              displayText: cleanOutro,
+              prosody: voicePresets.outro,
+              fallbackDurationSec: Math.min(3.5, Math.max(1.8, cleanOutro.length / 26)),
+            });
       const outroDurFrames =
         toFrames(outroAudio.durationSec) + toFrames(HOLD_AFTER_OUTRO_SEC);
       outro = {
@@ -487,6 +569,7 @@ export async function prepareQuizVideoJob({
       templateId,
       readOptions,
       speakQuestionNumber,
+      showExplanation,
       bgMusicEnabled,
       bgMusicFile: resolvedBgMusicFile,
       bgMusicIsExternalUrl,

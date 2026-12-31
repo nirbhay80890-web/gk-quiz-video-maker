@@ -1,5 +1,5 @@
 import type {BgMusicTrackId} from "../remotion/music";
-import type {QuizQuestionInput, TemplateId, VoicePresets} from "../remotion/types";
+import type {QuizQuestionInput, TemplateId, VoiceId, VoicePresets} from "../remotion/types";
 
 export const RENDER_VIDEO_CHANNEL = "remotion-electron:render-video";
 export const RENDER_PROGRESS_CHANNEL = "remotion-electron:render-progress";
@@ -24,6 +24,10 @@ export type RenderRequest = {
   questions: QuizQuestionInput[];
   readOptions: boolean;
   speakQuestionNumber: boolean;
+  showExplanation?: boolean;
+  voiceId?: VoiceId;
+  customIntroAudioPath?: string | null;
+  customOutroAudioPath?: string | null;
   bgMusicEnabled: boolean;
   bgMusicTrackId: BgMusicTrackId;
   customMusicPath: string | null;

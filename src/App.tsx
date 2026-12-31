@@ -16,11 +16,13 @@ import {
 import {QUIZ_TEMPLATES} from "../remotion/templates";
 import {
   DEFAULT_TEMPLATE_ID,
+  DEFAULT_VOICE_ID,
   DEFAULT_VOICE_PRESETS,
   VOICE_PRESETS_SCHEMA_VERSION,
   type PartProsody,
   type QuizVideoProps,
   type TemplateId,
+  type VoiceId,
   type VoicePresets,
 } from "../remotion/types";
 import {
@@ -125,15 +127,21 @@ export const App: React.FC = () => {
   const [logoNotice, setLogoNotice] = useState<string | null>(null);
 
   const [introText, setIntroText] = useState(DEFAULT_INTRO_TEXT);
+  const [customIntroAudioPath, setCustomIntroAudioPath] = useState<string | null>(null);
+  const [customIntroAudioName, setCustomIntroAudioName] = useState<string | null>(null);
   const [csvText, setCsvText] = useState(DEFAULT_RIVERS_CSV);
   const [outroText, setOutroText] = useState(DEFAULT_OUTRO_TEXT);
+  const [customOutroAudioPath, setCustomOutroAudioPath] = useState<string | null>(null);
+  const [customOutroAudioName, setCustomOutroAudioName] = useState<string | null>(null);
 
+  const [voiceId, setVoiceId] = useState<VoiceId>(DEFAULT_VOICE_ID);
   const [voicePresets, setVoicePresets] = useState<VoicePresets>(
     loadVoicePresetsWithMigration,
   );
   const [showVoiceSliders, setShowVoiceSliders] = useState(true);
   const [readOptions, setReadOptions] = useState(true);
   const [speakQuestionNumber, setSpeakQuestionNumber] = useState(false);
+  const [showExplanation, setShowExplanation] = useState(false);
 
   // v0.5.0: Music & Transition Sound
   const [bgMusicEnabled, setBgMusicEnabled] = useState(true);
@@ -224,6 +232,7 @@ export const App: React.FC = () => {
       questions: safeQuestions,
       readOptions,
       speakQuestionNumber,
+      showExplanation,
       bgMusicEnabled,
       voicePresets,
     });
@@ -240,6 +249,7 @@ export const App: React.FC = () => {
     parsed.questions,
     readOptions,
     speakQuestionNumber,
+    showExplanation,
     bgMusicEnabled,
     voicePresets,
   ]);
@@ -347,6 +357,34 @@ export const App: React.FC = () => {
     }
   };
 
+  const handleSelectCustomIntroAudio = async () => {
+    setErrorMessage(null);
+    const result = await window.remotionElectron.selectMusicFile();
+    if (result.canceled) return;
+    if (result.error) {
+      setErrorMessage(result.error);
+      return;
+    }
+    if (result.filePath && result.fileName) {
+      setCustomIntroAudioPath(result.filePath);
+      setCustomIntroAudioName(result.fileName);
+    }
+  };
+
+  const handleSelectCustomOutroAudio = async () => {
+    setErrorMessage(null);
+    const result = await window.remotionElectron.selectMusicFile();
+    if (result.canceled) return;
+    if (result.error) {
+      setErrorMessage(result.error);
+      return;
+    }
+    if (result.filePath && result.fileName) {
+      setCustomOutroAudioPath(result.filePath);
+      setCustomOutroAudioName(result.fileName);
+    }
+  };
+
   const handleRenderClick = async () => {
     setErrorMessage(null);
     setOutputPath(null);
@@ -412,6 +450,10 @@ export const App: React.FC = () => {
             questions: batch.questions,
             readOptions,
             speakQuestionNumber,
+            showExplanation,
+            voiceId,
+            customIntroAudioPath,
+            customOutroAudioPath,
             bgMusicEnabled,
             bgMusicTrackId,
             customMusicPath,
@@ -480,6 +522,10 @@ export const App: React.FC = () => {
         questions: parsed.questions,
         readOptions,
         speakQuestionNumber,
+        showExplanation,
+        voiceId,
+        customIntroAudioPath,
+        customOutroAudioPath,
         bgMusicEnabled,
         bgMusicTrackId,
         customMusicPath,
@@ -524,11 +570,11 @@ export const App: React.FC = () => {
               GK Quiz Video Maker
             </h1>
             <span className="rounded-full bg-amber-500/20 border border-amber-400/40 px-2.5 py-0.5 text-xs font-bold text-amber-300">
-              भाग 3 · v0.5.0
+              v0.6.0
             </span>
           </div>
           <p className="text-xs text-slate-400 mt-0.5">
-            Batch split, 4 CC0 monetize-safe music tracks + volume + custom file, transition whoosh और 8 templates
+            Swara / Madhur आवाज़, अपनी Intro/Outro audio, optional Explanation, बड़े options, Batch split और 8 templates
           </p>
         </div>
 
@@ -689,8 +735,8 @@ export const App: React.FC = () => {
           </section>
 
           {/* Intro */}
-          <section className="rounded-2xl bg-slate-900 border border-slate-800 p-4">
-            <div className="flex items-center justify-between mb-1">
+          <section className="rounded-2xl bg-slate-900 border border-slate-800 p-4 flex flex-col gap-2">
+            <div className="flex items-center justify-between">
               <label className="text-xs font-bold text-amber-300">
                 1. Intro (वैकल्पिक — आवाज़ के साथ शब्द-दर-शब्द highlight)
               </label>
@@ -710,6 +756,30 @@ export const App: React.FC = () => {
               onChange={(e) => setIntroText(e.target.value)}
               className="w-full rounded-xl bg-slate-950 border border-slate-700 focus:border-amber-400 focus:outline-none px-3 py-2 text-sm text-white resize-y"
             />
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <button
+                type="button"
+                onClick={handleSelectCustomIntroAudio}
+                className="rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-sky-300 font-semibold px-2.5 py-1 cursor-pointer"
+              >
+                अपनी Intro Audio चुनें
+              </button>
+              {customIntroAudioName ? (
+                <span className="text-emerald-300 flex items-center gap-1.5">
+                  ♪ {customIntroAudioName}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCustomIntroAudioPath(null);
+                      setCustomIntroAudioName(null);
+                    }}
+                    className="text-slate-400 hover:text-white cursor-pointer"
+                  >
+                    ✕
+                  </button>
+                </span>
+              ) : null}
+            </div>
           </section>
 
           {/* Questions CSV / TSV */}
@@ -873,8 +943,8 @@ export const App: React.FC = () => {
           </section>
 
           {/* Outro */}
-          <section className="rounded-2xl bg-slate-900 border border-slate-800 p-4">
-            <div className="flex items-center justify-between mb-1">
+          <section className="rounded-2xl bg-slate-900 border border-slate-800 p-4 flex flex-col gap-2">
+            <div className="flex items-center justify-between">
               <label className="text-xs font-bold text-amber-300">
                 3. Outro (वैकल्पिक — आवाज़ के साथ शब्द-दर-शब्द highlight)
               </label>
@@ -894,15 +964,63 @@ export const App: React.FC = () => {
               onChange={(e) => setOutroText(e.target.value)}
               className="w-full rounded-xl bg-slate-950 border border-slate-700 focus:border-amber-400 focus:outline-none px-3 py-2 text-sm text-white resize-y"
             />
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <button
+                type="button"
+                onClick={handleSelectCustomOutroAudio}
+                className="rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-sky-300 font-semibold px-2.5 py-1 cursor-pointer"
+              >
+                अपनी Outro Audio चुनें
+              </button>
+              {customOutroAudioName ? (
+                <span className="text-emerald-300 flex items-center gap-1.5">
+                  ♪ {customOutroAudioName}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCustomOutroAudioPath(null);
+                      setCustomOutroAudioName(null);
+                    }}
+                    className="text-slate-400 hover:text-white cursor-pointer"
+                  >
+                    ✕
+                  </button>
+                </span>
+              ) : null}
+            </div>
           </section>
 
-          {/* Expressive Voice Sliders (hi-IN-SwaraNeural) + Options Toggle */}
+          {/* Expressive Voice Sliders (Swara / Madhur) + Options & Explanation Toggle */}
           <section className="rounded-2xl bg-slate-900 border border-slate-800 p-4 flex flex-col gap-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-3">
                 <span className="text-xs font-bold text-amber-300">
-                  4. हर भाग की आवाज़ settings (Swara Hindi)
+                  4. आवाज़ settings (Hindi TTS)
                 </span>
+                <div className="flex items-center gap-1 bg-slate-950 border border-slate-800 rounded-lg p-0.5">
+                  <button
+                    type="button"
+                    onClick={() => setVoiceId("hi-IN-SwaraNeural")}
+                    className={`rounded-md px-2.5 py-1 text-[11px] font-bold cursor-pointer ${
+                      voiceId === "hi-IN-SwaraNeural"
+                        ? "bg-amber-500 text-slate-950"
+                        : "text-slate-300 hover:text-white"
+                    }`}
+                  >
+                    Swara (Female)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setVoiceId("hi-IN-MadhurNeural")}
+                    className={`rounded-md px-2.5 py-1 text-[11px] font-bold cursor-pointer ${
+                      voiceId === "hi-IN-MadhurNeural"
+                        ? "bg-amber-500 text-slate-950"
+                        : "text-slate-300 hover:text-white"
+                    }`}
+                  >
+                    Madhur (Male)
+                  </button>
+                </div>
                 <button
                   type="button"
                   onClick={() => setShowVoiceSliders((v) => !v)}
@@ -932,6 +1050,26 @@ export const App: React.FC = () => {
                 >
                   Default वापस करें
                 </button>
+                <div className="flex items-center gap-2 bg-slate-950/70 border border-slate-800 rounded-lg px-2.5 py-1">
+                  <span className="text-[11px] font-bold text-slate-200">
+                    Explanation
+                  </span>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={showExplanation}
+                    onClick={() => setShowExplanation((v) => !v)}
+                    className={`relative w-10 h-5 rounded-full cursor-pointer ${
+                      showExplanation ? "bg-emerald-500" : "bg-slate-700"
+                    }`}
+                  >
+                    <span
+                      className={`block w-3.5 h-3.5 rounded-full bg-white absolute top-[3px] ${
+                        showExplanation ? "left-[22px]" : "left-[3px]"
+                      }`}
+                    />
+                  </button>
+                </div>
                 <div className="flex items-center gap-2 bg-slate-950/70 border border-slate-800 rounded-lg px-2.5 py-1">
                   <span className="text-[11px] font-bold text-slate-200">
                     &quot;प्रश्न 1&quot; बोलें

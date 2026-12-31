@@ -49,7 +49,7 @@ export async function runIntegrationRenderTest(
   }
 
   try {
-    logLine(`[integration-render] starting v0.5.0 5-question Rivers test output=${outputPath}`);
+    logLine(`[integration-render] starting v0.6.0 5-question Rivers test (Madhur male + Explanation ON) output=${outputPath}`);
     const result = await renderVideo({
       isPackaged: app.isPackaged,
       outputPath,
@@ -63,6 +63,8 @@ export async function runIntegrationRenderTest(
       questions: SAMPLE_5Q_RIVERS,
       readOptions: true,
       speakQuestionNumber: false,
+      showExplanation: true,
+      voiceId: "hi-IN-MadhurNeural",
       bgMusicEnabled: true,
       bgMusicTrackId: DEFAULT_MUSIC_TRACK_ID,
       bgMusicVolume: DEFAULT_BG_MUSIC_VOLUME,

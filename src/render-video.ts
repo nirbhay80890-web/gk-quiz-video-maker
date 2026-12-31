@@ -29,9 +29,11 @@ import {
 } from "../remotion/music";
 import {
   DEFAULT_TEMPLATE_ID,
+  DEFAULT_VOICE_ID,
   DEFAULT_VOICE_PRESETS,
   type QuizQuestionInput,
   type TemplateId,
+  type VoiceId,
   type VoicePresets,
 } from "../remotion/types";
 import {
@@ -118,6 +120,10 @@ export const renderVideo = async ({
   questions,
   readOptions = true,
   speakQuestionNumber = false,
+  showExplanation = false,
+  voiceId = DEFAULT_VOICE_ID,
+  customIntroAudioPath = null,
+  customOutroAudioPath = null,
   bgMusicEnabled = true,
   bgMusicTrackId = DEFAULT_MUSIC_TRACK_ID,
   customMusicPath = null,
@@ -140,6 +146,10 @@ export const renderVideo = async ({
   questions: QuizQuestionInput[];
   readOptions?: boolean;
   speakQuestionNumber?: boolean;
+  showExplanation?: boolean;
+  voiceId?: VoiceId;
+  customIntroAudioPath?: string | null;
+  customOutroAudioPath?: string | null;
   bgMusicEnabled?: boolean;
   bgMusicTrackId?: BgMusicTrackId;
   customMusicPath?: string | null;
@@ -191,6 +201,10 @@ export const renderVideo = async ({
       projectRoot,
       readOptions,
       speakQuestionNumber,
+      showExplanation,
+      voice: voiceId,
+      customIntroAudioPath,
+      customOutroAudioPath,
       bgMusicEnabled,
       bgMusicTrackId,
       customMusicPath,

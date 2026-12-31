@@ -21,12 +21,12 @@ export const DEFAULT_INTRO_TEXT =
 export const DEFAULT_OUTRO_TEXT =
   "कितने सही हुए? Comment करें और Safar e Success को follow करें!";
 
-export const DEFAULT_RIVERS_CSV = `Question,A,B,C,D,Answer
-गंगा की सबसे लंबी सहायक नदी कौन सी है?,सोन,यमुना,घाघरा,गंडक,B
-किस नदी को दक्षिण गंगा कहा जाता है?,कृष्णा,तुंगभद्रा,गोदावरी,महानदी,C
-इनमें से कौन सी नदी अरब सागर में गिरती है?,नर्मदा,गोदावरी,कृष्णा,कावेरी,A
-हीराकुंड बाँध किस नदी पर बना है?,दामोदर,सतलुज,नर्मदा,महानदी,D
-तिब्बत में ब्रह्मपुत्र नदी को किस नाम से जाना जाता है?,पद्मा,सांगपो,मेघना,जमुना,B`;
+export const DEFAULT_RIVERS_CSV = `Question,A,B,C,D,Answer,Explanation
+गंगा की सबसे लंबी सहायक नदी कौन सी है?,सोन,यमुना,घाघरा,गंडक,B,यमुना की लंबाई लगभग 1,376 किमी है और यह प्रयागराज में गंगा से मिलती है।
+किस नदी को दक्षिण गंगा कहा जाता है?,कृष्णा,तुंगभद्रा,गोदावरी,महानदी,C,गोदावरी प्रायद्वीपीय भारत की सबसे लंबी नदी (लगभग 1,465 किमी) है।
+इनमें से कौन सी नदी अरब सागर में गिरती है?,नर्मदा,गोदावरी,कृष्णा,कावेरी,A,नर्मदा पूर्व से पश्चिम की ओर बहकर अरब सागर में मिलती है।
+हीराकुंड बाँध किस नदी पर बना है?,दामोदर,सतलुज,नर्मदा,महानदी,D,ओडिशा में स्थित हीराकुंड दुनिया के सबसे लंबे मिट्टी के बाँधों में से एक है।
+तिब्बत में ब्रह्मपुत्र नदी को किस नाम से जाना जाता है?,पद्मा,सांगपो,मेघना,जमुना,B,तिब्बत में इसे यारलुंग सांगपो कहा जाता है, जिसका अर्थ शोधक होता है।`;
 
 export const DEFAULT_STAGE2_CSV = DEFAULT_RIVERS_CSV;
 
@@ -194,13 +194,9 @@ export function parseQuizInput(rawInput: string): ParseQuizResult {
     const lineNo = row.lineNumber;
     const f = row.fields;
 
-    if (f.length !== 6) {
+    if (f.length < 6) {
       errors.push(
-        `पंक्ति ${lineNo}: 6 columns चाहिए (Question, A, B, C, D, Answer), लेकिन ${f.length} मिले।${
-          delimiter === "," && f.length > 6
-            ? ' (अगर सवाल में comma है, तो उसे "..." quotes के अंदर रखें या Google Sheets से सीधा copy-paste करें।)'
-            : ""
-        }`,
+        `पंक्ति ${lineNo}: कम से कम 6 columns चाहिए (Question, A, B, C, D, Answer[, Explanation]), लेकिन ${f.length} मिले।`,
       );
       continue;
     }
@@ -213,6 +209,7 @@ export function parseQuizInput(rawInput: string): ParseQuizResult {
       f[4].trim(),
     ];
     const rawAns = f[5].trim().toUpperCase();
+    const explanation = f.length >= 7 ? f.slice(6).join(", ").trim() : "";
 
     let rowHasError = false;
     if (!questionText) {
@@ -247,6 +244,7 @@ export function parseQuizInput(rawInput: string): ParseQuizResult {
       question: questionText,
       options,
       answer: rawAns as OptionLetter,
+      explanation: explanation || undefined,
     });
 
     const fit = checkQuestionFitOnVertical(questionText, options);
@@ -300,6 +298,7 @@ export function buildPreviewVideoProps({
   questions,
   readOptions,
   speakQuestionNumber = false,
+  showExplanation = false,
   bgMusicEnabled = true,
   voicePresets,
 }: {
@@ -312,6 +311,7 @@ export function buildPreviewVideoProps({
   questions: QuizQuestionInput[];
   readOptions: boolean;
   speakQuestionNumber?: boolean;
+  showExplanation?: boolean;
   bgMusicEnabled?: boolean;
   voicePresets: VoicePresets;
 }): QuizVideoProps {
@@ -407,9 +407,28 @@ export function buildPreviewVideoProps({
       1.2,
     );
     const answerDur = toFrames(ansSec);
+    rel = answerStart + answerDur;
+
+    const cleanExplanation = (q.explanation ?? "").trim();
+    let explanationStartFrame: number | undefined;
+    let explanationDurationFrames: number | undefined;
+    let explanationAudio = undefined;
+    if (showExplanation && cleanExplanation) {
+      const expGap = toFrames(0.14);
+      const expSec = estimateSec(cleanExplanation, voicePresets.outro.rate, 1.5);
+      explanationStartFrame = rel + expGap;
+      explanationDurationFrames = toFrames(expSec);
+      explanationAudio = {
+        src: "",
+        durationSec: expSec,
+        words: estimateWords(cleanExplanation, expSec),
+      };
+      rel = explanationStartFrame + explanationDurationFrames;
+    }
+
     const isLast = idx === questions.length - 1;
     const holdAfterAnswerFrames = toFrames(isLast ? 1.1 : 0.26);
-    rel = answerStart + answerDur + holdAfterAnswerFrames;
+    rel += holdAfterAnswerFrames;
 
     const totalStartFrame = cursor;
     const totalDurationFrames = rel;
@@ -421,6 +440,7 @@ export function buildPreviewVideoProps({
       options: q.options,
       answer: q.answer,
       answerIndex,
+      explanation: cleanExplanation || undefined,
       totalStartFrame,
       totalDurationFrames,
       qNumStartFrame: qNumStart,
@@ -442,6 +462,9 @@ export function buildPreviewVideoProps({
       answerStartFrame: answerStart,
       answerDurationFrames: answerDur,
       answerAudio: {src: "", durationSec: ansSec, words: []},
+      explanationStartFrame,
+      explanationDurationFrames,
+      explanationAudio,
       holdAfterAnswerFrames,
     };
   });
@@ -467,6 +490,7 @@ export function buildPreviewVideoProps({
     templateId,
     readOptions,
     speakQuestionNumber,
+    showExplanation,
     bgMusicEnabled,
     bgMusicFile: DEFAULT_BG_MUSIC_STATIC,
     totalDurationFrames: Math.max(1, cursor),
