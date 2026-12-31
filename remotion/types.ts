@@ -107,6 +107,10 @@ export type QuizVideoProps = {
   speakQuestionNumber?: boolean;
   bgMusicEnabled?: boolean;
   bgMusicFile?: string;
+  bgMusicIsExternalUrl?: boolean;
+  bgMusicVolume?: number; // 0..100 (default 50)
+  transitionSoundEnabled?: boolean;
+  transitionSoundFile?: string;
   totalDurationFrames: number;
   tickSoundFile: string;
   dingSoundFile: string;

@@ -772,6 +772,8 @@ const QuestionScene: React.FC<{
   readOptions: boolean;
   tickSoundFile: string;
   dingSoundFile: string;
+  transitionSoundEnabled: boolean;
+  transitionSoundFile: string;
   brandName: string;
   brandLogoSrc: string;
   isPreview: boolean;
@@ -782,6 +784,8 @@ const QuestionScene: React.FC<{
   readOptions,
   tickSoundFile,
   dingSoundFile,
+  transitionSoundEnabled,
+  transitionSoundFile,
   brandName,
   brandLogoSrc,
   isPreview,
@@ -892,6 +896,15 @@ const QuestionScene: React.FC<{
       }}
     >
       {/* Audio Tracks */}
+      {!isPreview && transitionSoundEnabled && transitionSoundFile ? (
+        <Sequence
+          durationInFrames={Math.max(12, Math.round(fps * 0.45))}
+          name={`Q${question.index}-transition-sfx`}
+        >
+          <Audio src={staticFile(transitionSoundFile)} volume={0.42} />
+        </Sequence>
+      ) : null}
+
       {!isPreview && question.qNumDurationFrames > 0 && question.qNumAudio.src ? (
         <Sequence
           from={question.qNumStartFrame}
@@ -1299,6 +1312,10 @@ export const QuizVideo: React.FC<QuizVideoProps> = ({
   readOptions,
   bgMusicEnabled = true,
   bgMusicFile = "music/quiz-bg.wav",
+  bgMusicIsExternalUrl = false,
+  bgMusicVolume = 50,
+  transitionSoundEnabled = true,
+  transitionSoundFile = "sfx/whoosh.wav",
   totalDurationFrames,
   tickSoundFile,
   dingSoundFile,
@@ -1323,9 +1340,11 @@ export const QuizVideo: React.FC<QuizVideoProps> = ({
     [intro, outro, questions, readOptions],
   );
 
-  // Automatic gentle speech ducking: music stays very soft (~0.055) during voice,
-  // gently breathes up (~0.13) during countdown/gaps, fades cleanly in/out.
+  // Automatic gentle speech ducking scaled by user volume slider (50% = proven v0.4.0 level):
+  // 50% -> ~0.055 speaking / ~0.13 gaps; 100% -> ~0.11 / ~0.26; 0% -> silent.
+  const volumeScale = Math.max(0, Math.min(100, bgMusicVolume)) / 50;
   const getBgMusicVolume = (frame: number): number => {
+    if (volumeScale <= 0) return 0;
     const fadeIn = interpolate(frame, [0, 15], [0, 1], {
       extrapolateLeft: "clamp",
       extrapolateRight: "clamp",
@@ -1351,7 +1370,7 @@ export const QuizVideo: React.FC<QuizVideoProps> = ({
       }
     }
 
-    const baseVol = interpolate(duckFactor, [0, 1], [0.13, 0.055]);
+    const baseVol = interpolate(duckFactor, [0, 1], [0.13, 0.055]) * volumeScale;
     return baseVol * fadeIn * fadeOut;
   };
 
@@ -1365,12 +1384,18 @@ export const QuizVideo: React.FC<QuizVideoProps> = ({
     );
   }
 
+  const resolvedMusicSrc = bgMusicFile
+    ? bgMusicIsExternalUrl
+      ? bgMusicFile
+      : staticFile(bgMusicFile)
+    : "";
+
   return (
     <AbsoluteFill style={{overflow: "hidden"}}>
       <TemplateBackground template={template} />
 
-      {!isPreview && bgMusicEnabled && bgMusicFile ? (
-        <Audio src={staticFile(bgMusicFile)} loop volume={getBgMusicVolume} />
+      {!isPreview && bgMusicEnabled && resolvedMusicSrc && volumeScale > 0 ? (
+        <Audio src={resolvedMusicSrc} loop volume={getBgMusicVolume} />
       ) : null}
 
       {intro ? (
@@ -1415,6 +1440,8 @@ export const QuizVideo: React.FC<QuizVideoProps> = ({
             readOptions={readOptions}
             tickSoundFile={tickSoundFile}
             dingSoundFile={dingSoundFile}
+            transitionSoundEnabled={transitionSoundEnabled}
+            transitionSoundFile={transitionSoundFile}
             brandName={brandName}
             brandLogoSrc={brandLogoSrc}
             isPreview={isPreview}

@@ -7,17 +7,20 @@ import {
   type IpcMainInvokeEvent,
 } from "electron";
 import {spawn} from "node:child_process";
-import {readFile, writeFile} from "node:fs/promises";
+import {readFile, stat, writeFile} from "node:fs/promises";
 import path from "node:path";
 import {makeCancelSignal} from "@remotion/renderer";
 import {
   CANCEL_RENDER_CHANNEL,
+  OPEN_PATH_CHANNEL,
   RENDER_CANCELLED_MESSAGE,
   RENDER_PROGRESS_CHANNEL,
   RENDER_VIDEO_CHANNEL,
   SAVE_SAMPLE_CSV_CHANNEL,
   SELECT_CSV_FILE_CHANNEL,
   SELECT_LOGO_FILE_CHANNEL,
+  SELECT_MUSIC_FILE_CHANNEL,
+  SELECT_OUTPUT_FOLDER_CHANNEL,
   SELECT_RENDER_OUTPUT_CHANNEL,
   type RenderRequest,
   type RenderResult,
@@ -150,7 +153,13 @@ function createWindow(): void {
       preload: path.join(__dirname, "preload.js"),
     },
   });
-  mainWindow.webContents.setWindowOpenHandler(() => {
+  mainWindow.webContents.setWindowOpenHandler(({url}) => {
+    if (
+      url.startsWith("https://creativecommons.org/") ||
+      url.startsWith("https://github.com/nirbhay80890-web/")
+    ) {
+      void shell.openExternal(url);
+    }
     return {action: "deny"};
   });
   mainWindow.setProgressBar(currentWindowProgressBarValue);
@@ -302,6 +311,77 @@ ipcMain.handle(SELECT_RENDER_OUTPUT_CHANNEL, async (event: IpcMainInvokeEvent) =
   };
 });
 
+ipcMain.handle(SELECT_MUSIC_FILE_CHANNEL, async (event: IpcMainInvokeEvent) => {
+  assertTrustedSender(event);
+
+  const options = {
+    title: "अपनी Background Music file चुनें",
+    filters: [
+      {name: "Audio Files", extensions: ["mp3", "wav", "m4a", "ogg", "flac"]},
+    ],
+    properties: ["openFile"] as ("openFile")[],
+  };
+  const result = mainWindow
+    ? await dialog.showOpenDialog(mainWindow, options)
+    : await dialog.showOpenDialog(options);
+
+  if (result.canceled || result.filePaths.length === 0) {
+    return {canceled: true, filePath: null, fileName: null};
+  }
+
+  const filePath = result.filePaths[0];
+  try {
+    const info = await stat(filePath);
+    if (info.size > 50 * 1024 * 1024) {
+      return {
+        canceled: false,
+        filePath: null,
+        fileName: null,
+        error: "Music file 50 MB से छोटी होनी चाहिए।",
+      };
+    }
+    return {
+      canceled: false,
+      filePath,
+      fileName: path.basename(filePath),
+    };
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    return {
+      canceled: false,
+      filePath: null,
+      fileName: null,
+      error: `Music file पढ़ने में दिक्कत आई: ${message}`,
+    };
+  }
+});
+
+ipcMain.handle(SELECT_OUTPUT_FOLDER_CHANNEL, async (event: IpcMainInvokeEvent) => {
+  assertTrustedSender(event);
+
+  const options = {
+    title: "सारी Videos कहाँ Save करें (Folder चुनें)",
+    defaultPath: app.getPath("downloads"),
+    properties: ["openDirectory", "createDirectory"] as ("openDirectory" | "createDirectory")[],
+  };
+  const result = mainWindow
+    ? await dialog.showOpenDialog(mainWindow, options)
+    : await dialog.showOpenDialog(options);
+
+  if (result.canceled || result.filePaths.length === 0) {
+    return {canceled: true, folderPath: null};
+  }
+
+  return {canceled: false, folderPath: result.filePaths[0]};
+});
+
+ipcMain.handle(OPEN_PATH_CHANNEL, async (event: IpcMainInvokeEvent, targetPath: string) => {
+  assertTrustedSender(event);
+  if (typeof targetPath === "string" && path.isAbsolute(targetPath)) {
+    await shell.openPath(targetPath);
+  }
+});
+
 ipcMain.handle(
   RENDER_VIDEO_CHANNEL,
   async (event: IpcMainInvokeEvent, input: RenderRequest) => {
@@ -332,6 +412,10 @@ ipcMain.handle(
       readOptions: input.readOptions ?? true,
       speakQuestionNumber: input.speakQuestionNumber ?? false,
       bgMusicEnabled: input.bgMusicEnabled ?? true,
+      bgMusicTrackId: input.bgMusicTrackId,
+      customMusicPath: input.customMusicPath ?? null,
+      bgMusicVolume: input.bgMusicVolume ?? 50,
+      transitionSoundEnabled: input.transitionSoundEnabled ?? true,
       voicePresets: input.voicePresets,
       onUpdate: sendRenderUpdate,
       cancelSignal,
@@ -347,7 +431,9 @@ ipcMain.handle(
         return result;
       }
 
-      shell.showItemInFolder(result.outputPath);
+      if (!input.skipReveal) {
+        shell.showItemInFolder(result.outputPath);
+      }
       const lufsInfo =
         typeof result.finalLufs === "number"
           ? ` (आवाज़: ${result.finalLufs.toFixed(1)} LUFS)`

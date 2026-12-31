@@ -103,13 +103,13 @@ jobs:
           $ffmpeg = (Resolve-Path "out\GKQuizVideoMaker-win32-x64\resources\app.asar.unpacked\node_modules\@remotion\compositor-win32-x64-msvc\ffmpeg.exe").Path
           & $ffmpeg -hide_banner -i $outVideo -vn -af "loudnorm=I=-14:TP=-1.2:LRA=11:print_format=json" -f null - 2>&1 | Select-String -Pattern "input_i|input_tp|input_lra"
 
-          Copy-Item $outVideo "sample-5q-rivers-v0.4.0.mp4"
+          Copy-Item $outVideo "sample-5q-rivers-v0.5.0.mp4"
 
       - name: Upload integration test video artifact
         uses: actions/upload-artifact@v4
         with:
-          name: sample-5q-rivers-v0.4.0
-          path: sample-5q-rivers-v0.4.0.mp4
+          name: sample-5q-rivers-v0.5.0
+          path: sample-5q-rivers-v0.5.0.mp4
           retention-days: 14
 
       - name: Locate Setup.exe installer
@@ -132,7 +132,7 @@ jobs:
           if ("${{ github.ref }}" -like "refs/tags/*") {
             $tag = "${{ github.ref_name }}"
           } else {
-            $tag = "part-2-v0.4.0"
+            $tag = "part-3-v0.5.0"
           }
           Write-Host "Release tag: $tag"
           "tag=$tag" >> $env:GITHUB_OUTPUT
@@ -141,20 +141,24 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.release_tag.outputs.tag }}
-          name: "GK Quiz Video Maker — भाग 2 (${{ steps.release_tag.outputs.tag }})"
+          name: "GK Quiz Video Maker — भाग 3 (${{ steps.release_tag.outputs.tag }})"
           body: |
-            Windows x64 installer **v0.4.0** + **5-question sample MP4** (`sample-5q-rivers-v0.4.0.mp4`).
+            Windows x64 installer **v0.5.0** + **5-question sample MP4** (`sample-5q-rivers-v0.5.0.mp4`).
 
             - Installer size: ${{ steps.installer.outputs.size_mb }} MB
-            - **8 genuinely distinct templates**: TV Quiz Show (2×2 grid + hex timer), Neon (cyber grid + dual ring), Chalkboard (Kalam handwriting + wooden frame), Exam Paper (Serif + OMR stopwatch bar), Minimal White, Tiranga (Serif + Ashoka Chakra timer), Space (2×2 pods + orbiting moon), Sports Scoreboard (angled banner + LED shot clock)
-            - Visual template picker with swatches & live preview inside the app (saved in localStorage)
-            - Logo & Title visible from **Frame 0**; Intro/Outro logo **1.5× bigger** (`306px`)
-            - Unspoken options clearer (`opacity 0.66`); layout spread lower while preserving bottom 20% Shorts safe zone (`386px`)
-            - Larger auto-fit font for long questions (`44px` at 146–200 chars) and wider 2×2 pill inner padding (`26px`) — zero clipping
-            - Voice speed lowered by **10%** (`+28% / +24% / +26% / +22% / +20%`, schema `0.4.0`), loudness kept at **`-14.0 LUFS`**
+            - **Batch Split**: Paste many questions, pick "हर video में कितने सवाल", select an output folder, and render all videos sequentially with Part numbers, live progress, Cancel, and Open Folder button
+            - **4 Built-in Monetize-Safe Music Tracks (CC0 1.0 Public Domain)** — safe for YouTube, Facebook & Instagram monetization (full license list: [`LICENSE-MUSIC.md`](https://github.com/nirbhay80890-web/gk-quiz-video-maker/blob/main/LICENSE-MUSIC.md)):
+              1. `Calm Studio Quiz` (105 BPM) — https://creativecommons.org/publicdomain/zero/1.0/
+              2. `Focus Lo-Fi Breeze` (84 BPM) — https://creativecommons.org/publicdomain/zero/1.0/
+              3. `Bright GK Discovery` (116 BPM) — https://creativecommons.org/publicdomain/zero/1.0/
+              4. `Soft Focus Tension` (96 BPM) — https://creativecommons.org/publicdomain/zero/1.0/
+            - **Music Volume slider** (`0%–100%`, default `50%` with automatic speech ducking)
+            - **Custom Music File picker** (`.mp3`, `.wav`, `.m4a`, `.ogg`, `.flac`)
+            - **Transition Sound Effect (`whoosh.wav`)** ON/OFF toggle between questions
+            - Preserves all `v0.4.0` features: 8 distinct templates, `hi-IN-SwaraNeural` (-10% speed), **`-14.0 LUFS`**, Frame 0 logo + title, 1.5× intro/outro logo, CSV/TSV validation
           draft: false
           prerelease: true
           make_latest: "true"
           files: |
             ${{ steps.installer.outputs.path }}
-            sample-5q-rivers-v0.4.0.mp4
+            sample-5q-rivers-v0.5.0.mp4

@@ -6,6 +6,13 @@ import {
   DEFAULT_BRAND_NAME,
   DEFAULT_VIDEO_TITLE,
 } from "../remotion/layout";
+import {
+  BUILTIN_MUSIC_TRACKS,
+  DEFAULT_BG_MUSIC_VOLUME,
+  DEFAULT_MUSIC_TRACK_ID,
+  REPO_MUSIC_LICENSE_URL,
+  type BgMusicTrackId,
+} from "../remotion/music";
 import {QUIZ_TEMPLATES} from "../remotion/templates";
 import {
   DEFAULT_TEMPLATE_ID,
@@ -16,6 +23,12 @@ import {
   type TemplateId,
   type VoicePresets,
 } from "../remotion/types";
+import {
+  buildBatchOutputFileName,
+  buildBatchVideoTitle,
+  joinWindowsOrPosixPath,
+  splitQuestionsIntoBatches,
+} from "./batch-utils";
 import {
   DEFAULT_INTRO_TEXT,
   DEFAULT_OUTRO_TEXT,
@@ -121,9 +134,27 @@ export const App: React.FC = () => {
   const [showVoiceSliders, setShowVoiceSliders] = useState(true);
   const [readOptions, setReadOptions] = useState(true);
   const [speakQuestionNumber, setSpeakQuestionNumber] = useState(false);
-  const [bgMusicEnabled, setBgMusicEnabled] = useState(true);
-  const [fileNotice, setFileNotice] = useState<string | null>(null);
 
+  // v0.5.0: Music & Transition Sound
+  const [bgMusicEnabled, setBgMusicEnabled] = useState(true);
+  const [bgMusicTrackId, setBgMusicTrackId] =
+    useState<BgMusicTrackId>(DEFAULT_MUSIC_TRACK_ID);
+  const [customMusicPath, setCustomMusicPath] = useState<string | null>(null);
+  const [customMusicName, setCustomMusicName] = useState<string | null>(null);
+  const [bgMusicVolume, setBgMusicVolume] = useState<number>(DEFAULT_BG_MUSIC_VOLUME);
+  const [transitionSoundEnabled, setTransitionSoundEnabled] = useState(true);
+
+  // v0.5.0: Batch Split
+  const [batchSplitEnabled, setBatchSplitEnabled] = useState(false);
+  const [questionsPerVideo, setQuestionsPerVideo] = useState<number>(5);
+  const [appendPartToTitle, setAppendPartToTitle] = useState(true);
+  const [batchCurrentIndex, setBatchCurrentIndex] = useState<number>(0);
+  const [batchTotalCount, setBatchTotalCount] = useState<number>(0);
+  const [batchOutputFolder, setBatchOutputFolder] = useState<string | null>(null);
+  const [batchCompletedFiles, setBatchCompletedFiles] = useState<string[]>([]);
+  const batchCancelledRef = useRef(false);
+
+  const [fileNotice, setFileNotice] = useState<string | null>(null);
   const [isRendering, setIsRendering] = useState(false);
   const [isCancelling, setIsCancelling] = useState(false);
   const [statusMessage, setStatusMessage] = useState(
@@ -149,27 +180,43 @@ export const App: React.FC = () => {
 
   const parsed = useMemo(() => parseQuizInput(csvText), [csvText]);
 
+  const batches = useMemo(() => {
+    if (!batchSplitEnabled || parsed.questions.length === 0) {
+      return splitQuestionsIntoBatches(parsed.questions, parsed.questions.length || 1);
+    }
+    return splitQuestionsIntoBatches(parsed.questions, questionsPerVideo);
+  }, [batchSplitEnabled, parsed.questions, questionsPerVideo]);
+
+  const isMultiBatch = batchSplitEnabled && batches.length > 1;
+
   const previewProps = useMemo<QuizVideoProps>(() => {
     const safeQuestions =
-      parsed.questions.length > 0
-        ? parsed.questions
-        : [
-            {
-              id: "placeholder",
-              question: "यहाँ आपका सवाल दिखेगा। कृपया सही सवाल डालें।",
-              options: ["विकल्प A", "विकल्प B", "विकल्प C", "विकल्प D"] as [
-                string,
-                string,
-                string,
-                string,
-              ],
-              answer: "A" as const,
-            },
-          ];
+      batches.length > 0 && batches[0].questions.length > 0
+        ? batches[0].questions
+        : parsed.questions.length > 0
+          ? parsed.questions
+          : [
+              {
+                id: "placeholder",
+                question: "यहाँ आपका सवाल दिखेगा। कृपया सही सवाल डालें।",
+                options: ["विकल्प A", "विकल्प B", "विकल्प C", "विकल्प D"] as [
+                  string,
+                  string,
+                  string,
+                  string,
+                ],
+                answer: "A" as const,
+              },
+            ];
+
+    const previewTitle =
+      isMultiBatch && batches.length > 0
+        ? buildBatchVideoTitle(titleText, batches[0], appendPartToTitle)
+        : titleText;
 
     return buildPreviewVideoProps({
       templateId,
-      titleText,
+      titleText: previewTitle,
       brandName,
       brandLogoSrc,
       introText,
@@ -187,6 +234,9 @@ export const App: React.FC = () => {
     brandLogoSrc,
     introText,
     outroText,
+    batches,
+    isMultiBatch,
+    appendPartToTitle,
     parsed.questions,
     readOptions,
     speakQuestionNumber,
@@ -281,17 +331,132 @@ export const App: React.FC = () => {
     }
   };
 
+  const handleSelectMusicFile = async () => {
+    setErrorMessage(null);
+    const result = await window.remotionElectron.selectMusicFile();
+    if (result.canceled) return;
+    if (result.error) {
+      setErrorMessage(result.error);
+      return;
+    }
+    if (result.filePath && result.fileName) {
+      setCustomMusicPath(result.filePath);
+      setCustomMusicName(result.fileName);
+      setBgMusicTrackId("custom");
+      setBgMusicEnabled(true);
+    }
+  };
+
   const handleRenderClick = async () => {
     setErrorMessage(null);
     setOutputPath(null);
     setFinalLufs(null);
     setLastDurationSec(null);
+    setBatchCompletedFiles([]);
+    setBatchOutputFolder(null);
+    setBatchCurrentIndex(0);
+    setBatchTotalCount(0);
+    batchCancelledRef.current = false;
 
     if (parsed.errors.length > 0 || parsed.questions.length === 0) {
       setErrorMessage("पहले सवाल वाले box की errors ठीक करें।");
       return;
     }
 
+    if (bgMusicEnabled && bgMusicTrackId === "custom" && !customMusicPath) {
+      setErrorMessage("कृपया अपनी music file चुनें या ऊपर दिए गए 4 tracks में से कोई एक चुनें।");
+      return;
+    }
+
+    if (isMultiBatch) {
+      const folderResult = await window.remotionElectron.selectOutputFolder();
+      if (folderResult.canceled || !folderResult.folderPath) {
+        return;
+      }
+
+      const targetFolder = folderResult.folderPath;
+      setBatchOutputFolder(targetFolder);
+      setBatchTotalCount(batches.length);
+      setIsRendering(true);
+      setIsCancelling(false);
+
+      const savedFiles: string[] = [];
+      let lastLufsVal: number | null = null;
+      let totalSecs = 0;
+
+      try {
+        for (let i = 0; i < batches.length; i++) {
+          if (batchCancelledRef.current) {
+            break;
+          }
+          const batch = batches[i];
+          setBatchCurrentIndex(i + 1);
+          setProgressStage("tts");
+          setProgressPercent(0);
+          setStatusMessage(
+            `Video ${i + 1}/${batches.length} (सवाल ${batch.startQuestionIndex}–${batch.endQuestionIndex}) शुरू हो रही है...`,
+          );
+
+          const fileName = buildBatchOutputFileName(titleText, batch);
+          const targetPath = joinWindowsOrPosixPath(targetFolder, fileName);
+          const batchTitle = buildBatchVideoTitle(titleText, batch, appendPartToTitle);
+
+          const result = await window.remotionElectron.renderVideo({
+            outputPath: targetPath,
+            templateId,
+            titleText: batchTitle,
+            brandName,
+            brandLogoSrc,
+            introText,
+            outroText,
+            questions: batch.questions,
+            readOptions,
+            speakQuestionNumber,
+            bgMusicEnabled,
+            bgMusicTrackId,
+            customMusicPath,
+            bgMusicVolume,
+            transitionSoundEnabled,
+            voicePresets,
+            skipReveal: true,
+          });
+
+          if (result.cancelled || batchCancelledRef.current) {
+            setStatusMessage(
+              `Batch रोक दिया गया (${savedFiles.length}/${batches.length} videos बनीं)।`,
+            );
+            break;
+          }
+
+          savedFiles.push(result.outputPath);
+          setBatchCompletedFiles([...savedFiles]);
+          if (typeof result.finalLufs === "number") lastLufsVal = result.finalLufs;
+          if (typeof result.durationSec === "number") totalSecs += result.durationSec;
+        }
+
+        if (!batchCancelledRef.current && savedFiles.length === batches.length) {
+          setOutputPath(targetFolder);
+          setFinalLufs(lastLufsVal);
+          setLastDurationSec(totalSecs || null);
+          setProgressPercent(100);
+          setStatusMessage(
+            `पूरा हुआ! सभी ${savedFiles.length} videos folder में save हो गईं।`,
+          );
+          await window.remotionElectron.openFolder(targetFolder);
+        }
+      } catch (err) {
+        const message =
+          err instanceof Error ? err.message : "Batch video बनाते समय दिक्कत आ गई।";
+        setErrorMessage(message);
+      } finally {
+        setIsRendering(false);
+        setIsCancelling(false);
+        setBatchCurrentIndex(0);
+      }
+      return;
+    }
+
+    // Single video export (exact v0.4.0 flow)
     const dialogResult = await window.remotionElectron.selectRenderOutput();
     if (dialogResult.canceled || !dialogResult.outputPath) {
       return;
@@ -316,6 +481,10 @@ export const App: React.FC = () => {
         readOptions,
         speakQuestionNumber,
         bgMusicEnabled,
+        bgMusicTrackId,
+        customMusicPath,
+        bgMusicVolume,
+        transitionSoundEnabled,
         voicePresets,
       });
 
@@ -336,6 +505,7 @@ export const App: React.FC = () => {
   };
 
   const handleCancelClick = async () => {
+    batchCancelledRef.current = true;
     setIsCancelling(true);
     setStatusMessage("रोका जा रहा है...");
     await window.remotionElectron.cancelRender();
@@ -354,11 +524,11 @@ export const App: React.FC = () => {
               GK Quiz Video Maker
             </h1>
             <span className="rounded-full bg-amber-500/20 border border-amber-400/40 px-2.5 py-0.5 text-xs font-bold text-amber-300">
-              भाग 2 · v0.4.0
+              भाग 3 · v0.5.0
             </span>
           </div>
           <p className="text-xs text-slate-400 mt-0.5">
-            8 अलग templates, live preview, word highlight, Swara आवाज़ (-10% speed) और Safar e Success branding
+            Batch split, 4 CC0 monetize-safe music tracks + volume + custom file, transition whoosh और 8 templates
           </p>
         </div>
 
@@ -369,6 +539,11 @@ export const App: React.FC = () => {
           <span className="rounded-lg bg-slate-800 border border-slate-700 px-2.5 py-1 font-semibold">
             सवाल: {parsed.questions.length}
           </span>
+          {isMultiBatch ? (
+            <span className="rounded-lg bg-sky-950/70 border border-sky-500/40 px-2.5 py-1 font-semibold text-sky-300">
+              {batches.length} Videos
+            </span>
+          ) : null}
           <span
             className={`rounded-lg border px-2.5 py-1 font-semibold ${
               estDurationSec <= 78
@@ -613,6 +788,88 @@ export const App: React.FC = () => {
                 ))}
               </div>
             ) : null}
+
+            {/* v0.5.0: Batch Split Controls */}
+            <div className="mt-1 rounded-xl bg-slate-950/70 border border-slate-800 p-3 flex flex-col gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5">
+                  <span className="text-xs font-bold text-sky-300">
+                    Batch Split (कई videos एक साथ)
+                  </span>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={batchSplitEnabled}
+                    onClick={() => setBatchSplitEnabled((v) => !v)}
+                    className={`relative w-10 h-5 rounded-full cursor-pointer ${
+                      batchSplitEnabled ? "bg-emerald-500" : "bg-slate-700"
+                    }`}
+                  >
+                    <span
+                      className={`block w-3.5 h-3.5 rounded-full bg-white absolute top-[3px] ${
+                        batchSplitEnabled ? "left-[22px]" : "left-[3px]"
+                      }`}
+                    />
+                  </button>
+                </div>
+
+                {batchSplitEnabled && parsed.questions.length > 0 ? (
+                  <span className="text-[11px] font-bold text-emerald-300">
+                    {parsed.questions.length} सवाल → {batches.length}{" "}
+                    {batches.length === 1 ? "video" : "videos"} (
+                    {batches.map((b) => b.questions.length).join(", ")})
+                  </span>
+                ) : (
+                  <span className="text-[11px] text-slate-400">
+                    जैसे 50 सवाल ÷ 10 = 5 videos एक folder में
+                  </span>
+                )}
+              </div>
+
+              {batchSplitEnabled ? (
+                <div className="flex flex-wrap items-center gap-3 pt-1 border-t border-slate-800/80">
+                  <label className="flex items-center gap-2 text-xs text-slate-200">
+                    <span>हर video में सवाल:</span>
+                    <input
+                      type="number"
+                      min={1}
+                      max={100}
+                      value={questionsPerVideo}
+                      onChange={(e) => {
+                        const val = Math.max(1, Math.min(100, Number(e.target.value) || 1));
+                        setQuestionsPerVideo(val);
+                      }}
+                      className="w-16 rounded-lg bg-slate-900 border border-slate-700 focus:border-amber-400 focus:outline-none px-2 py-1 text-center text-xs font-bold text-white"
+                    />
+                  </label>
+                  <div className="flex items-center gap-1">
+                    {[2, 5, 10, 15, 20].map((n) => (
+                      <button
+                        key={n}
+                        type="button"
+                        onClick={() => setQuestionsPerVideo(n)}
+                        className={`rounded-md px-2 py-1 text-[11px] font-bold cursor-pointer ${
+                          questionsPerVideo === n
+                            ? "bg-amber-500 text-slate-950"
+                            : "bg-slate-800 text-slate-300 hover:bg-slate-700"
+                        }`}
+                      >
+                        {n}
+                      </button>
+                    ))}
+                  </div>
+                  <label className="flex items-center gap-1.5 text-[11px] text-slate-300 cursor-pointer ml-auto">
+                    <input
+                      type="checkbox"
+                      checked={appendPartToTitle}
+                      onChange={(e) => setAppendPartToTitle(e.target.checked)}
+                      className="accent-amber-400"
+                    />
+                    <span>Title में Part नंबर जोड़ें</span>
+                  </label>
+                </div>
+              ) : null}
+            </div>
           </section>
 
           {/* Outro */}
@@ -675,26 +932,6 @@ export const App: React.FC = () => {
                 >
                   Default वापस करें
                 </button>
-                <div className="flex items-center gap-2 bg-slate-950/70 border border-slate-800 rounded-lg px-2.5 py-1">
-                  <span className="text-[11px] font-bold text-slate-200">
-                    Music (हल्का)
-                  </span>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={bgMusicEnabled}
-                    onClick={() => setBgMusicEnabled((v) => !v)}
-                    className={`relative w-10 h-5 rounded-full cursor-pointer ${
-                      bgMusicEnabled ? "bg-emerald-500" : "bg-slate-700"
-                    }`}
-                  >
-                    <span
-                      className={`block w-3.5 h-3.5 rounded-full bg-white absolute top-[3px] ${
-                        bgMusicEnabled ? "left-[22px]" : "left-[3px]"
-                      }`}
-                    />
-                  </button>
-                </div>
                 <div className="flex items-center gap-2 bg-slate-950/70 border border-slate-800 rounded-lg px-2.5 py-1">
                   <span className="text-[11px] font-bold text-slate-200">
                     &quot;प्रश्न 1&quot; बोलें
@@ -820,6 +1057,169 @@ export const App: React.FC = () => {
             ) : null}
           </section>
 
+          {/* 5. Music (4 Monetize-Safe CC0 Tracks + License + Volume + Custom File) & Transition SFX */}
+          <section className="rounded-2xl bg-slate-900 border border-slate-800 p-4 flex flex-col gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-bold text-amber-300">
+                5. Background Music (4 Monetize-Safe Tracks) और Transition Sound
+              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="flex items-center gap-2 bg-slate-950/70 border border-slate-800 rounded-lg px-2.5 py-1">
+                  <span className="text-[11px] font-bold text-slate-200">
+                    Transition Sound (Whoosh)
+                  </span>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={transitionSoundEnabled}
+                    onClick={() => setTransitionSoundEnabled((v) => !v)}
+                    className={`relative w-10 h-5 rounded-full cursor-pointer ${
+                      transitionSoundEnabled ? "bg-emerald-500" : "bg-slate-700"
+                    }`}
+                  >
+                    <span
+                      className={`block w-3.5 h-3.5 rounded-full bg-white absolute top-[3px] ${
+                        transitionSoundEnabled ? "left-[22px]" : "left-[3px]"
+                      }`}
+                    />
+                  </button>
+                </div>
+
+                <div className="flex items-center gap-2 bg-slate-950/70 border border-slate-800 rounded-lg px-2.5 py-1">
+                  <span className="text-[11px] font-bold text-slate-200">
+                    Background Music
+                  </span>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={bgMusicEnabled}
+                    onClick={() => setBgMusicEnabled((v) => !v)}
+                    className={`relative w-10 h-5 rounded-full cursor-pointer ${
+                      bgMusicEnabled ? "bg-emerald-500" : "bg-slate-700"
+                    }`}
+                  >
+                    <span
+                      className={`block w-3.5 h-3.5 rounded-full bg-white absolute top-[3px] ${
+                        bgMusicEnabled ? "left-[22px]" : "left-[3px]"
+                      }`}
+                    />
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {bgMusicEnabled ? (
+              <>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                  {BUILTIN_MUSIC_TRACKS.map((track) => {
+                    const selected = bgMusicTrackId === track.id;
+                    return (
+                      <div
+                        key={track.id}
+                        className={`rounded-xl p-2.5 border-2 flex flex-col gap-1 ${
+                          selected
+                            ? "border-emerald-400 bg-emerald-950/35"
+                            : "border-slate-700 bg-slate-950/70 hover:border-slate-500"
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => setBgMusicTrackId(track.id)}
+                          className="w-full text-left cursor-pointer"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-extrabold text-white truncate">
+                              {selected ? "● " : ""}
+                              {track.name}
+                            </span>
+                            <span className="text-[10px] font-bold text-amber-300 shrink-0">
+                              {track.bpm} BPM
+                            </span>
+                          </div>
+                          <div className="text-[10px] text-slate-300 mt-0.5">
+                            {track.hindiTag}
+                          </div>
+                        </button>
+                        <div className="flex items-center justify-between text-[10px] pt-1 border-t border-slate-800/80">
+                          <span className="text-emerald-300 font-semibold">
+                            YouTube · Insta · FB OK
+                          </span>
+                          <a
+                            href={track.licenseUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-sky-300 hover:text-sky-200 underline"
+                          >
+                            CC0 License ↗
+                          </a>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* Custom music file picker + Volume Slider */}
+                <div className="flex flex-wrap items-center justify-between gap-3 bg-slate-950/70 border border-slate-800 rounded-xl px-3 py-2.5">
+                  <div className="flex flex-wrap items-center gap-2 min-w-0">
+                    <button
+                      type="button"
+                      onClick={handleSelectMusicFile}
+                      className="rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold px-3 py-1.5 cursor-pointer"
+                    >
+                      अपनी Music File चुनें
+                    </button>
+                    {bgMusicTrackId === "custom" && customMusicName ? (
+                      <div className="flex items-center gap-1.5 text-xs text-emerald-300 max-w-[200px]">
+                        <span className="truncate font-semibold">♪ {customMusicName}</span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setBgMusicTrackId(DEFAULT_MUSIC_TRACK_ID);
+                            setCustomMusicPath(null);
+                            setCustomMusicName(null);
+                          }}
+                          className="text-slate-400 hover:text-white cursor-pointer"
+                          title="हटाएँ"
+                        >
+                          ✕
+                        </button>
+                      </div>
+                    ) : (
+                      <a
+                        href={REPO_MUSIC_LICENSE_URL}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-[11px] text-sky-300 hover:text-sky-200 underline"
+                      >
+                        सभी Licenses देखें ↗
+                      </a>
+                    )}
+                  </div>
+
+                  <label className="flex flex-col text-[10px] text-slate-300 min-w-[190px] flex-1 max-w-[260px]">
+                    <span className="flex justify-between">
+                      <span>Music Volume (बोलते समय auto-धीमा)</span>
+                      <b className="text-emerald-300">{bgMusicVolume}%</b>
+                    </span>
+                    <input
+                      type="range"
+                      min={0}
+                      max={100}
+                      step={5}
+                      value={bgMusicVolume}
+                      onChange={(e) => setBgMusicVolume(Number(e.target.value))}
+                      className="accent-emerald-400"
+                    />
+                  </label>
+                </div>
+              </>
+            ) : (
+              <div className="text-[11px] text-slate-400">
+                Background music बंद है। चालू करने पर 4 CC0 monetize-safe tracks या अपनी file चुन सकते हैं।
+              </div>
+            )}
+          </section>
+
           {/* Export Bar */}
           <section className="rounded-2xl bg-slate-900 border border-slate-800 p-4 flex flex-col gap-2.5">
             <div className="flex items-center gap-3">
@@ -829,7 +1229,13 @@ export const App: React.FC = () => {
                 onClick={handleRenderClick}
                 className="flex-1 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:bg-slate-700 disabled:text-slate-400 text-slate-950 font-extrabold text-base py-3 px-5 cursor-pointer disabled:cursor-not-allowed shadow-lg shadow-amber-500/15"
               >
-                {isRendering ? "Video बन रही है..." : "9:16 Shorts Video बनाएँ (Save MP4)"}
+                {isRendering
+                  ? batchTotalCount > 1
+                    ? `Video ${batchCurrentIndex}/${batchTotalCount} बन रही है...`
+                    : "Video बन रही है..."
+                  : isMultiBatch
+                    ? `${batches.length} Videos बनाएँ (Folder चुनें)`
+                    : "9:16 Shorts Video बनाएँ (Save MP4)"}
               </button>
               {isRendering ? (
                 <button
@@ -847,6 +1253,9 @@ export const App: React.FC = () => {
               <span className="text-slate-300 font-medium truncate">{statusMessage}</span>
               {progressStage ? (
                 <span className="text-amber-300 font-bold shrink-0">
+                  {batchTotalCount > 1 && isRendering
+                    ? `Video ${batchCurrentIndex}/${batchTotalCount} · `
+                    : ""}
                   {STAGE_LABELS[progressStage]}: {progressPercent}%
                 </span>
               ) : null}
@@ -865,17 +1274,39 @@ export const App: React.FC = () => {
             ) : null}
 
             {outputPath ? (
-              <div className="rounded-xl bg-emerald-950/70 border border-emerald-500/50 px-3.5 py-2 text-xs text-emerald-200">
-                <div className="font-bold">
-                  ✓ Video तैयार है!
-                  {typeof lastDurationSec === "number"
-                    ? ` (${lastDurationSec.toFixed(1)}s)`
-                    : ""}
-                  {typeof finalLufs === "number"
-                    ? ` · आवाज़: ${finalLufs.toFixed(1)} LUFS`
-                    : ""}
+              <div className="rounded-xl bg-emerald-950/70 border border-emerald-500/50 px-3.5 py-2.5 text-xs text-emerald-200 flex flex-col gap-1">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="font-bold">
+                    {batchCompletedFiles.length > 1
+                      ? `✓ सभी ${batchCompletedFiles.length} Videos तैयार हैं!`
+                      : "✓ Video तैयार है!"}
+                    {typeof lastDurationSec === "number"
+                      ? ` (${lastDurationSec.toFixed(1)}s)`
+                      : ""}
+                    {typeof finalLufs === "number"
+                      ? ` · आवाज़: ${finalLufs.toFixed(1)} LUFS`
+                      : ""}
+                  </div>
+                  {batchOutputFolder ? (
+                    <button
+                      type="button"
+                      onClick={() => void window.remotionElectron.openFolder(batchOutputFolder)}
+                      className="rounded-md bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold px-2.5 py-1 cursor-pointer"
+                    >
+                      Folder खोलें
+                    </button>
+                  ) : null}
                 </div>
-                <div className="text-emerald-300/90 mt-0.5 break-all">{outputPath}</div>
+                <div className="text-emerald-300/90 break-all">{outputPath}</div>
+                {batchCompletedFiles.length > 1 ? (
+                  <div className="text-[11px] text-emerald-200/85 mt-1 max-h-24 overflow-y-auto">
+                    {batchCompletedFiles.map((f, i) => (
+                      <div key={f} className="truncate">
+                        {i + 1}. {f}
+                      </div>
+                    ))}
+                  </div>
+                ) : null}
               </div>
             ) : null}
           </section>

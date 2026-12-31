@@ -1,24 +1,32 @@
 import {contextBridge, ipcRenderer} from "electron";
 import {
   CANCEL_RENDER_CHANNEL,
+  OPEN_PATH_CHANNEL,
   RENDER_PROGRESS_CHANNEL,
   RENDER_VIDEO_CHANNEL,
   SAVE_SAMPLE_CSV_CHANNEL,
   SELECT_CSV_FILE_CHANNEL,
   SELECT_LOGO_FILE_CHANNEL,
+  SELECT_MUSIC_FILE_CHANNEL,
+  SELECT_OUTPUT_FOLDER_CHANNEL,
   SELECT_RENDER_OUTPUT_CHANNEL,
   type CancelRenderResult,
   type OpenCsvResult,
   type OpenLogoResult,
+  type OpenMusicResult,
   type RemotionElectronApi,
   type RenderResult,
   type RenderUpdate,
   type SaveDialogResult,
+  type SelectFolderResult,
 } from "./electron-api";
 
 const api: RemotionElectronApi = {
   selectRenderOutput: () => {
     return ipcRenderer.invoke(SELECT_RENDER_OUTPUT_CHANNEL) as Promise<SaveDialogResult>;
+  },
+  selectOutputFolder: () => {
+    return ipcRenderer.invoke(SELECT_OUTPUT_FOLDER_CHANNEL) as Promise<SelectFolderResult>;
   },
   selectCsvFile: () => {
     return ipcRenderer.invoke(SELECT_CSV_FILE_CHANNEL) as Promise<OpenCsvResult>;
@@ -28,6 +36,12 @@ const api: RemotionElectronApi = {
   },
   selectLogoFile: () => {
     return ipcRenderer.invoke(SELECT_LOGO_FILE_CHANNEL) as Promise<OpenLogoResult>;
+  },
+  selectMusicFile: () => {
+    return ipcRenderer.invoke(SELECT_MUSIC_FILE_CHANNEL) as Promise<OpenMusicResult>;
+  },
+  openFolder: (folderPath: string) => {
+    return ipcRenderer.invoke(OPEN_PATH_CHANNEL, folderPath) as Promise<void>;
   },
   renderVideo: (input) => {
     return ipcRenderer.invoke(RENDER_VIDEO_CHANNEL, input) as Promise<RenderResult>;

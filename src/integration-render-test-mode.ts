@@ -6,6 +6,10 @@ import {
   DEFAULT_BRAND_NAME,
   DEFAULT_VIDEO_TITLE,
 } from "../remotion/layout";
+import {
+  DEFAULT_BG_MUSIC_VOLUME,
+  DEFAULT_MUSIC_TRACK_ID,
+} from "../remotion/music";
 import {DEFAULT_TEMPLATE_ID, DEFAULT_VOICE_PRESETS} from "../remotion/types";
 import {DEFAULT_INTRO_TEXT, DEFAULT_OUTRO_TEXT} from "./csv-parser";
 import {renderVideo} from "./render-video";
@@ -45,7 +49,7 @@ export async function runIntegrationRenderTest(
   }
 
   try {
-    logLine(`[integration-render] starting v0.4.0 5-question Rivers test output=${outputPath}`);
+    logLine(`[integration-render] starting v0.5.0 5-question Rivers test output=${outputPath}`);
     const result = await renderVideo({
       isPackaged: app.isPackaged,
       outputPath,
@@ -60,6 +64,9 @@ export async function runIntegrationRenderTest(
       readOptions: true,
       speakQuestionNumber: false,
       bgMusicEnabled: true,
+      bgMusicTrackId: DEFAULT_MUSIC_TRACK_ID,
+      bgMusicVolume: DEFAULT_BG_MUSIC_VOLUME,
+      transitionSoundEnabled: true,
       voicePresets: DEFAULT_VOICE_PRESETS,
       allowSilentFallback: true,
       onUpdate: (update) => {

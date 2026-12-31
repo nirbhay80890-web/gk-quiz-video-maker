@@ -90,12 +90,46 @@ function generateDing() {
         val += n.amp * attack * Math.exp(-dt * n.decay) * Math.sin(2 * Math.PI * n.freq * dt);
       }
     }
-    // Smooth fade-out at tail to prevent click
     const fadeOut = Math.min(1, (durationSec - t) / 0.06);
     samples[i] = val * fadeOut;
   }
 
   return normalizePeak(samples, 0.65);
+}
+
+function generateWhoosh() {
+  const durationSec = 0.34;
+  const length = Math.floor(SAMPLE_RATE * durationSec);
+  const samples = new Float64Array(length);
+
+  // Deterministic PRNG for silky filtered swoosh
+  let s = 987654321;
+  const rand = () => {
+    s = (1664525 * s + 1013904223) >>> 0;
+    return (s / 0xffffffff) * 2 - 1;
+  };
+
+  let lp = 0;
+  let hp = 0;
+  for (let i = 0; i < length; i++) {
+    const p = i / Math.max(1, length - 1);
+    // Smooth bell envelope peaking slightly early
+    const env = Math.sin(Math.pow(p, 0.72) * Math.PI);
+    const noise = rand();
+
+    // Sweeping low-pass filter (280 Hz -> 1800 Hz -> 420 Hz)
+    const cutoff = 280 + 1520 * Math.sin(p * Math.PI);
+    const alpha = Math.min(0.65, (2 * Math.PI * cutoff) / SAMPLE_RATE);
+    lp = lp + alpha * (noise - lp);
+    hp = hp + 0.02 * (lp - hp);
+    const band = lp - hp;
+
+    // Gentle ascending pitch shimmer to feel crisp & modern
+    const chime = Math.sin(2 * Math.PI * (340 + 380 * p) * (i / SAMPLE_RATE)) * 0.14;
+    samples[i] = (band * 1.4 + chime) * env;
+  }
+
+  return normalizePeak(samples, 0.42);
 }
 
 mkdirSync(OUT_DIR, {recursive: true});
@@ -106,6 +140,10 @@ writeMonoWav(path.join(OUT_DIR, "tick.wav"), tick);
 const ding = generateDing();
 writeMonoWav(path.join(OUT_DIR, "ding.wav"), ding);
 
+const whoosh = generateWhoosh();
+writeMonoWav(path.join(OUT_DIR, "whoosh.wav"), whoosh);
+
 console.log(`Generated sound effects in ${OUT_DIR}:`);
 console.log(`  tick.wav (${tick.length} samples, ${(tick.length / SAMPLE_RATE).toFixed(3)}s)`);
 console.log(`  ding.wav (${ding.length} samples, ${(ding.length / SAMPLE_RATE).toFixed(3)}s)`);
+console.log(`  whoosh.wav (${whoosh.length} samples, ${(whoosh.length / SAMPLE_RATE).toFixed(3)}s)`);

@@ -1,12 +1,16 @@
+import type {BgMusicTrackId} from "../remotion/music";
 import type {QuizQuestionInput, TemplateId, VoicePresets} from "../remotion/types";
 
 export const RENDER_VIDEO_CHANNEL = "remotion-electron:render-video";
 export const RENDER_PROGRESS_CHANNEL = "remotion-electron:render-progress";
 export const SELECT_RENDER_OUTPUT_CHANNEL = "remotion-electron:select-render-output";
+export const SELECT_OUTPUT_FOLDER_CHANNEL = "remotion-electron:select-output-folder";
 export const CANCEL_RENDER_CHANNEL = "remotion-electron:cancel-render";
 export const SELECT_CSV_FILE_CHANNEL = "remotion-electron:select-csv-file";
 export const SAVE_SAMPLE_CSV_CHANNEL = "remotion-electron:save-sample-csv";
 export const SELECT_LOGO_FILE_CHANNEL = "remotion-electron:select-logo-file";
+export const SELECT_MUSIC_FILE_CHANNEL = "remotion-electron:select-music-file";
+export const OPEN_PATH_CHANNEL = "remotion-electron:open-path";
 export const RENDER_CANCELLED_MESSAGE = "वीडियो बनाना रोक दिया गया।";
 
 export type RenderRequest = {
@@ -21,7 +25,12 @@ export type RenderRequest = {
   readOptions: boolean;
   speakQuestionNumber: boolean;
   bgMusicEnabled: boolean;
+  bgMusicTrackId: BgMusicTrackId;
+  customMusicPath: string | null;
+  bgMusicVolume: number; // 0..100
+  transitionSoundEnabled: boolean;
   voicePresets: VoicePresets;
+  skipReveal?: boolean;
 };
 
 export type RenderResult =
@@ -42,6 +51,11 @@ export type SaveDialogResult = {
   outputPath: string | null;
 };
 
+export type SelectFolderResult = {
+  canceled: boolean;
+  folderPath: string | null;
+};
+
 export type OpenCsvResult = {
   canceled: boolean;
   filePath: string | null;
@@ -53,6 +67,13 @@ export type OpenLogoResult = {
   canceled: boolean;
   filePath: string | null;
   dataUrl: string | null;
+  error?: string;
+};
+
+export type OpenMusicResult = {
+  canceled: boolean;
+  filePath: string | null;
+  fileName: string | null;
   error?: string;
 };
 
@@ -73,9 +94,12 @@ export type RenderUpdate =
 
 export type RemotionElectronApi = {
   selectRenderOutput: () => Promise<SaveDialogResult>;
+  selectOutputFolder: () => Promise<SelectFolderResult>;
   selectCsvFile: () => Promise<OpenCsvResult>;
   saveSampleCsv: (content: string) => Promise<SaveDialogResult>;
   selectLogoFile: () => Promise<OpenLogoResult>;
+  selectMusicFile: () => Promise<OpenMusicResult>;
+  openFolder: (folderPath: string) => Promise<void>;
   renderVideo: (input: RenderRequest) => Promise<RenderResult>;
   cancelRender: () => Promise<CancelRenderResult>;
   onRenderUpdate: (listener: (update: RenderUpdate) => void) => () => void;

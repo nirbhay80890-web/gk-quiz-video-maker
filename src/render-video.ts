@@ -23,6 +23,11 @@ import {
 } from "./remotion-bundle";
 import {getPackagedBrowserPaths} from "./packaged-browser";
 import {
+  DEFAULT_BG_MUSIC_VOLUME,
+  DEFAULT_MUSIC_TRACK_ID,
+  type BgMusicTrackId,
+} from "../remotion/music";
+import {
   DEFAULT_TEMPLATE_ID,
   DEFAULT_VOICE_PRESETS,
   type QuizQuestionInput,
@@ -114,6 +119,10 @@ export const renderVideo = async ({
   readOptions = true,
   speakQuestionNumber = false,
   bgMusicEnabled = true,
+  bgMusicTrackId = DEFAULT_MUSIC_TRACK_ID,
+  customMusicPath = null,
+  bgMusicVolume = DEFAULT_BG_MUSIC_VOLUME,
+  transitionSoundEnabled = true,
   voicePresets = DEFAULT_VOICE_PRESETS,
   allowSilentFallback = false,
   onUpdate,
@@ -132,6 +141,10 @@ export const renderVideo = async ({
   readOptions?: boolean;
   speakQuestionNumber?: boolean;
   bgMusicEnabled?: boolean;
+  bgMusicTrackId?: BgMusicTrackId;
+  customMusicPath?: string | null;
+  bgMusicVolume?: number;
+  transitionSoundEnabled?: boolean;
   voicePresets?: VoicePresets;
   allowSilentFallback?: boolean;
   onUpdate?: (update: RenderUpdate) => void;
@@ -179,6 +192,10 @@ export const renderVideo = async ({
       readOptions,
       speakQuestionNumber,
       bgMusicEnabled,
+      bgMusicTrackId,
+      customMusicPath,
+      bgMusicVolume,
+      transitionSoundEnabled,
       voicePresets,
       allowSilentFallback,
       onStatus: (message) => onUpdate?.({type: "status", message}),

@@ -1,5 +1,5 @@
 import {createReadStream, existsSync, statSync} from "node:fs";
-import {mkdir, mkdtemp, rm} from "node:fs/promises";
+import {copyFile, mkdir, mkdtemp, rm} from "node:fs/promises";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
@@ -10,7 +10,13 @@ import {
   DEFAULT_VIDEO_TITLE,
 } from "../remotion/layout";
 import {
-  DEFAULT_BG_MUSIC_STATIC,
+  DEFAULT_BG_MUSIC_VOLUME,
+  DEFAULT_MUSIC_TRACK_ID,
+  DEFAULT_TRANSITION_SFX_STATIC,
+  getBuiltinMusicTrack,
+  type BgMusicTrackId,
+} from "../remotion/music";
+import {
   DEFAULT_TEMPLATE_ID,
   DEFAULT_VOICE_PRESETS,
   type AudioClipTiming,
@@ -62,6 +68,9 @@ function getContentType(filePath: string): string {
   const ext = path.extname(filePath).toLowerCase();
   if (ext === ".wav") return "audio/wav";
   if (ext === ".mp3") return "audio/mpeg";
+  if (ext === ".m4a" || ext === ".mp4") return "audio/mp4";
+  if (ext === ".ogg") return "audio/ogg";
+  if (ext === ".flac") return "audio/flac";
   return "application/octet-stream";
 }
 
@@ -144,6 +153,10 @@ export async function prepareQuizVideoJob({
   readOptions = true,
   speakQuestionNumber = false,
   bgMusicEnabled = true,
+  bgMusicTrackId = DEFAULT_MUSIC_TRACK_ID,
+  customMusicPath = null,
+  bgMusicVolume = DEFAULT_BG_MUSIC_VOLUME,
+  transitionSoundEnabled = true,
   voice = DEFAULT_HINDI_VOICE,
   voicePresets = DEFAULT_VOICE_PRESETS,
   allowSilentFallback = false,
@@ -162,6 +175,10 @@ export async function prepareQuizVideoJob({
   readOptions?: boolean;
   speakQuestionNumber?: boolean;
   bgMusicEnabled?: boolean;
+  bgMusicTrackId?: BgMusicTrackId;
+  customMusicPath?: string | null;
+  bgMusicVolume?: number;
+  transitionSoundEnabled?: boolean;
   voice?: string;
   voicePresets?: VoicePresets;
   allowSilentFallback?: boolean;
@@ -448,6 +465,21 @@ export async function prepareQuizVideoJob({
       globalCursorFrames += outroDurFrames;
     }
 
+    // Resolve background music (either built-in CC0 track or user's local audio served via local HTTP)
+    let resolvedBgMusicFile = getBuiltinMusicTrack(bgMusicTrackId).file;
+    let bgMusicIsExternalUrl = false;
+
+    if (bgMusicEnabled && bgMusicTrackId === "custom" && customMusicPath) {
+      if (!existsSync(customMusicPath)) {
+        throw new Error(`चुनी गई music file नहीं मिली: ${customMusicPath}`);
+      }
+      const ext = path.extname(customMusicPath).toLowerCase() || ".mp3";
+      const safeMusicName = `custom-bg-music${ext}`;
+      await copyFile(customMusicPath, path.join(serveDir, safeMusicName));
+      resolvedBgMusicFile = `${server.baseUrl}/${safeMusicName}`;
+      bgMusicIsExternalUrl = true;
+    }
+
     const props: QuizVideoProps = {
       fps: FPS,
       width: WIDTH,
@@ -456,7 +488,11 @@ export async function prepareQuizVideoJob({
       readOptions,
       speakQuestionNumber,
       bgMusicEnabled,
-      bgMusicFile: DEFAULT_BG_MUSIC_STATIC,
+      bgMusicFile: resolvedBgMusicFile,
+      bgMusicIsExternalUrl,
+      bgMusicVolume,
+      transitionSoundEnabled,
+      transitionSoundFile: DEFAULT_TRANSITION_SFX_STATIC,
       totalDurationFrames: Math.max(1, globalCursorFrames),
       tickSoundFile: "sfx/tick.wav",
       dingSoundFile: "sfx/ding.wav",
