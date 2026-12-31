@@ -14,15 +14,23 @@ const BUNDLED_FONTS: FontSpec[] = [
   {family: "Noto Sans Devanagari", file: "fonts/NotoSansDevanagari-SemiBold.ttf", weight: "600"},
   {family: "Noto Sans Devanagari", file: "fonts/NotoSansDevanagari-Bold.ttf", weight: "700"},
   {family: "Noto Sans Devanagari", file: "fonts/NotoSansDevanagari-ExtraBold.ttf", weight: "800"},
+  {family: "Noto Serif Devanagari", file: "fonts/NotoSerifDevanagari-Regular.ttf", weight: "400"},
+  {family: "Noto Serif Devanagari", file: "fonts/NotoSerifDevanagari-Bold.ttf", weight: "700"},
+  {family: "Noto Serif Devanagari", file: "fonts/NotoSerifDevanagari-Bold.ttf", weight: "800"},
+  {family: "Kalam", file: "fonts/Kalam-Regular.ttf", weight: "400"},
+  {family: "Kalam", file: "fonts/Kalam-Bold.ttf", weight: "700"},
+  {family: "Kalam", file: "fonts/Kalam-Bold.ttf", weight: "800"},
   {family: "Noto Sans", file: "fonts/NotoSans-Regular.ttf", weight: "400"},
   {family: "Noto Sans", file: "fonts/NotoSans-Bold.ttf", weight: "700"},
   {family: "Noto Sans", file: "fonts/NotoSans-ExtraBold.ttf", weight: "800"},
 ];
 
-export const QUIZ_FONT_FAMILY = '"Noto Sans Devanagari", "Noto Sans", sans-serif';
+export const QUIZ_FONT_SANS = '"Noto Sans Devanagari", "Noto Sans", sans-serif';
+export const QUIZ_FONT_SERIF = '"Noto Serif Devanagari", "Noto Sans Devanagari", serif';
+export const QUIZ_FONT_CHALK = '"Kalam", "Noto Sans Devanagari", cursive';
+export const QUIZ_FONT_FAMILY = QUIZ_FONT_SANS;
 
 export function ensureQuizFontsLoaded(isPreview = false): Promise<void> {
-  // Inside Electron's @remotion/player preview, Vite CSS already loads the bundled fonts cleanly.
   if (isPreview) {
     return document.fonts.ready.then(() => undefined);
   }

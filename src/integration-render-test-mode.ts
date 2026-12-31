@@ -6,7 +6,7 @@ import {
   DEFAULT_BRAND_NAME,
   DEFAULT_VIDEO_TITLE,
 } from "../remotion/layout";
-import {DEFAULT_VOICE_PRESETS} from "../remotion/types";
+import {DEFAULT_TEMPLATE_ID, DEFAULT_VOICE_PRESETS} from "../remotion/types";
 import {DEFAULT_INTRO_TEXT, DEFAULT_OUTRO_TEXT} from "./csv-parser";
 import {renderVideo} from "./render-video";
 import {SAMPLE_5Q_RIVERS} from "./sample-questions";
@@ -45,11 +45,12 @@ export async function runIntegrationRenderTest(
   }
 
   try {
-    logLine(`[integration-render] starting v0.3.2 5-question Rivers test output=${outputPath}`);
+    logLine(`[integration-render] starting v0.4.0 5-question Rivers test output=${outputPath}`);
     const result = await renderVideo({
       isPackaged: app.isPackaged,
       outputPath,
       projectRoot: app.getAppPath(),
+      templateId: DEFAULT_TEMPLATE_ID,
       titleText: DEFAULT_VIDEO_TITLE,
       brandName: DEFAULT_BRAND_NAME,
       brandLogoSrc: DEFAULT_BRAND_LOGO_STATIC,

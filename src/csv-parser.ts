@@ -6,9 +6,11 @@ import {
 } from "../remotion/layout";
 import {
   DEFAULT_BG_MUSIC_STATIC,
+  DEFAULT_TEMPLATE_ID,
   type OptionLetter,
   type QuizQuestionInput,
   type QuizVideoProps,
+  type TemplateId,
   type VoicePresets,
   type WordTiming,
 } from "../remotion/types";
@@ -289,6 +291,7 @@ function estimateWords(text: string, durationSec: number): WordTiming[] {
 }
 
 export function buildPreviewVideoProps({
+  templateId = DEFAULT_TEMPLATE_ID,
   titleText = DEFAULT_VIDEO_TITLE,
   brandName = DEFAULT_BRAND_NAME,
   brandLogoSrc = DEFAULT_BRAND_LOGO_STATIC,
@@ -300,6 +303,7 @@ export function buildPreviewVideoProps({
   bgMusicEnabled = true,
   voicePresets,
 }: {
+  templateId?: TemplateId;
   titleText?: string;
   brandName?: string;
   brandLogoSrc?: string;
@@ -460,6 +464,7 @@ export function buildPreviewVideoProps({
     fps: FPS,
     width: WIDTH,
     height: HEIGHT,
+    templateId,
     readOptions,
     speakQuestionNumber,
     bgMusicEnabled,

@@ -5,7 +5,11 @@ import {
   DEFAULT_BRAND_NAME,
   DEFAULT_VIDEO_TITLE,
 } from "./layout";
-import {DEFAULT_BG_MUSIC_STATIC, type QuizVideoProps} from "./types";
+import {
+  DEFAULT_BG_MUSIC_STATIC,
+  DEFAULT_TEMPLATE_ID,
+  type QuizVideoProps,
+} from "./types";
 
 const FPS = 30;
 const WIDTH = 1080;
@@ -17,6 +21,7 @@ const defaultProps: QuizVideoProps = {
   fps: FPS,
   width: WIDTH,
   height: HEIGHT,
+  templateId: DEFAULT_TEMPLATE_ID,
   readOptions: true,
   speakQuestionNumber: false,
   bgMusicEnabled: true,
