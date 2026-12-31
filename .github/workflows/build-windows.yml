@@ -103,13 +103,13 @@ jobs:
           $ffmpeg = (Resolve-Path "out\GKQuizVideoMaker-win32-x64\resources\app.asar.unpacked\node_modules\@remotion\compositor-win32-x64-msvc\ffmpeg.exe").Path
           & $ffmpeg -hide_banner -i $outVideo -vn -af "loudnorm=I=-14:TP=-1.2:LRA=11:print_format=json" -f null - 2>&1 | Select-String -Pattern "input_i|input_tp|input_lra"
 
-          Copy-Item $outVideo "sample-5q-rivers-v0.6.0.mp4"
+          Copy-Item $outVideo "sample-5q-rivers-v0.6.1.mp4"
 
       - name: Upload integration test video artifact
         uses: actions/upload-artifact@v4
         with:
-          name: sample-5q-rivers-v0.6.0
-          path: sample-5q-rivers-v0.6.0.mp4
+          name: sample-5q-rivers-v0.6.1
+          path: sample-5q-rivers-v0.6.1.mp4
           retention-days: 14
 
       - name: Locate Setup.exe installer
@@ -132,7 +132,7 @@ jobs:
           if ("${{ github.ref }}" -like "refs/tags/*") {
             $tag = "${{ github.ref_name }}"
           } else {
-            $tag = "part-4-v0.6.0"
+            $tag = "part-4-v0.6.1"
           }
           Write-Host "Release tag: $tag"
           "tag=$tag" >> $env:GITHUB_OUTPUT
@@ -141,19 +141,18 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.release_tag.outputs.tag }}
-          name: "GK Quiz Video Maker — v0.6.0 (${{ steps.release_tag.outputs.tag }})"
+          name: "GK Quiz Video Maker — v0.6.1 (${{ steps.release_tag.outputs.tag }})"
           body: |
-            Windows x64 installer **v0.6.0** + **5-question sample MP4** (`sample-5q-rivers-v0.6.0.mp4` — **Madhur male voice** + **Explanation ON**).
+            Windows x64 installer **v0.6.1** + **5-question sample MP4** (`sample-5q-rivers-v0.6.1.mp4` — **Madhur male voice** + **Explanation ON**).
 
             - Installer size: ${{ steps.installer.outputs.size_mb }} MB
-            - Male voice selector: **`hi-IN-MadhurNeural`** alongside **`hi-IN-SwaraNeural`**
-            - Custom recorded **Intro / Outro audio** pickers (reuses silence trim & loudness normalization)
-            - Optional CSV **`Explanation`** column (7th column, default **OFF** toggle; when ON, displayed & spoken after the correct answer)
-            - Slightly larger **options font** (`stack`: up to `62px`, `2×2`: up to `54px`)
-            - Preserves all `v0.5.0` features: Batch Split, 4 CC0 music tracks + volume + custom file, transition whoosh, 8 templates, `-14.0 LUFS`
+            - Explanation font raised to **42px+** (`46px` for short explanations, `42px` minimum on `1080×1920`)
+            - Bigger **सही जवाब** bar (`42–54px` depending on length/mode)
+            - Question card shrinks gracefully during Explanation phase so bottom 20% Shorts safe zone stays strictly empty
+            - Preserves all `v0.6.0` features: Swara/Madhur voice, custom Intro/Outro audio, Batch Split, 4 CC0 music tracks, 8 templates, `-14.0 LUFS`
           draft: false
           prerelease: true
           make_latest: "true"
           files: |
             ${{ steps.installer.outputs.path }}
-            sample-5q-rivers-v0.6.0.mp4
+            sample-5q-rivers-v0.6.1.mp4

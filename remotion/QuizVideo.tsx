@@ -34,10 +34,10 @@ const OPTION_LETTERS: OptionLetter[] = ["A", "B", "C", "D"];
 
 function getBannerFontSize(text: string): number {
   const len = text.trim().length;
-  if (len <= 19) return 48;
-  if (len <= 28) return 42;
-  if (len <= 40) return 36;
-  return 32;
+  if (len <= 19) return 54;
+  if (len <= 28) return 48;
+  if (len <= 40) return 42;
+  return 38;
 }
 
 function getCardBodyFontSize(text: string): number {
@@ -811,6 +811,11 @@ const QuestionScene: React.FC<{
   const isInCountdown =
     frame >= question.countdownStartFrame && frame < question.dingStartFrame;
   const isRevealed = frame >= question.dingStartFrame;
+  const isShowingExplanation =
+    isRevealed &&
+    typeof question.explanationStartFrame === "number" &&
+    frame >= question.explanationStartFrame &&
+    Boolean(question.explanation);
 
   const revealElapsedFrames = Math.max(0, frame - question.dingStartFrame);
   const revealSpring = spring({
@@ -1026,11 +1031,13 @@ const QuestionScene: React.FC<{
         <div
           style={{
             flex: 1,
-            minHeight: isTwoCol ? 380 : 300,
+            minHeight: isShowingExplanation ? 185 : isTwoCol ? 380 : 300,
             background: template.questionBg,
             color: template.questionText,
             borderRadius: template.questionRadius,
-            padding: `${VERTICAL_LAYOUT.questionCardPaddingY}px ${VERTICAL_LAYOUT.questionCardPaddingX}px`,
+            padding: `${
+              isShowingExplanation ? 16 : VERTICAL_LAYOUT.questionCardPaddingY
+            }px ${VERTICAL_LAYOUT.questionCardPaddingX}px`,
             boxShadow: template.questionShadow,
             border:
               template.id === "chalkboard"
@@ -1049,8 +1056,10 @@ const QuestionScene: React.FC<{
               words={question.questionAudio.words}
               relativeSec={qRelativeSec}
               isSpeechActive={qIsSpeaking}
-              fontSize={qFontSize}
-              lineHeight={qLineHeight}
+              fontSize={
+                isShowingExplanation ? Math.max(24, Math.round(qFontSize * 0.82)) : qFontSize
+              }
+              lineHeight={isShowingExplanation ? 1.24 : qLineHeight}
               textAlign={qFontSize >= 46 ? "center" : "left"}
               baseColor={template.questionText}
               highlightBg={template.questionHighlightBg}
@@ -1221,7 +1230,8 @@ const QuestionScene: React.FC<{
       {/* Dedicated Timer / Answer Slot RIGHT BELOW Options (above bottom 20% safe zone) */}
       <div
         style={{
-          height: VERTICAL_LAYOUT.timerSlotHeight,
+          height: isShowingExplanation ? "auto" : VERTICAL_LAYOUT.timerSlotHeight,
+          minHeight: VERTICAL_LAYOUT.timerSlotHeight,
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
@@ -1229,15 +1239,13 @@ const QuestionScene: React.FC<{
         }}
       >
         {isRevealed ? (
-          typeof question.explanationStartFrame === "number" &&
-          frame >= question.explanationStartFrame &&
-          question.explanation ? (
+          isShowingExplanation && question.explanation ? (
             <div
               style={{
                 width: "100%",
                 display: "flex",
                 flexDirection: "column",
-                gap: 10,
+                gap: 12,
               }}
             >
               <div
@@ -1246,14 +1254,15 @@ const QuestionScene: React.FC<{
                   alignItems: "center",
                   justifyContent: "center",
                   width: "100%",
-                  padding: "10px 24px",
+                  padding: "16px 28px",
                   borderRadius: template.answerBannerRadius,
                   background: template.answerBannerBg,
-                  border: `3px solid ${template.answerBannerBorder}`,
+                  border: `4px solid ${template.answerBannerBorder}`,
+                  boxShadow: "0 12px 28px rgba(0, 0, 0, 0.3)",
                   color: template.answerBannerText,
-                  fontSize: 34,
+                  fontSize: 44,
                   fontWeight: 800,
-                  lineHeight: 1.18,
+                  lineHeight: 1.2,
                   textAlign: "center",
                 }}
               >
@@ -1262,16 +1271,17 @@ const QuestionScene: React.FC<{
               <div
                 style={{
                   width: "100%",
-                  padding: "14px 24px",
+                  padding: "18px 26px",
                   borderRadius: template.questionRadius > 24 ? 24 : template.questionRadius,
-                  background: template.isLightTheme ? "#ffffff" : "rgba(15, 23, 42, 0.94)",
-                  border: `3px solid ${template.logoRingColor}`,
+                  background: template.isLightTheme ? "#ffffff" : "rgba(15, 23, 42, 0.96)",
+                  border: `4px solid ${template.logoRingColor}`,
                   color: template.isLightTheme ? "#0f172a" : "#f8fafc",
-                  fontSize: question.explanation.length <= 75 ? 30 : 25,
+                  fontSize: question.explanation.length <= 55 ? 46 : 42,
                   fontWeight: 700,
-                  lineHeight: 1.28,
+                  lineHeight: 1.24,
                   textAlign: "center",
                   boxShadow: "0 12px 28px rgba(0, 0, 0, 0.3)",
+                  wordBreak: "break-word",
                 }}
               >
                 {question.explanation}
@@ -1284,7 +1294,7 @@ const QuestionScene: React.FC<{
                 alignItems: "center",
                 justifyContent: "center",
                 width: "100%",
-                padding: "26px 32px",
+                padding: "30px 34px",
                 borderRadius: template.answerBannerRadius,
                 background: template.answerBannerBg,
                 border: `4px solid ${template.answerBannerBorder}`,
