@@ -1,4 +1,5 @@
 import {contextBridge, ipcRenderer} from "electron";
+import type {AspectRatio} from "../remotion/types";
 import {
   CANCEL_RENDER_CHANNEL,
   OPEN_PATH_CHANNEL,
@@ -11,6 +12,7 @@ import {
   SELECT_MUSIC_FILE_CHANNEL,
   SELECT_OUTPUT_FOLDER_CHANNEL,
   SELECT_RENDER_OUTPUT_CHANNEL,
+  SELECT_THUMBNAIL_IMAGE_CHANNEL,
   SELECT_THUMBNAIL_OUTPUT_CHANNEL,
   type CancelRenderResult,
   type OpenCsvResult,
@@ -25,14 +27,20 @@ import {
 } from "./electron-api";
 
 const api: RemotionElectronApi = {
-  selectRenderOutput: () => {
-    return ipcRenderer.invoke(SELECT_RENDER_OUTPUT_CHANNEL) as Promise<SaveDialogResult>;
+  selectRenderOutput: (aspectRatio?: AspectRatio) => {
+    return ipcRenderer.invoke(
+      SELECT_RENDER_OUTPUT_CHANNEL,
+      aspectRatio,
+    ) as Promise<SaveDialogResult>;
   },
   selectThumbnailOutput: (defaultName?: string) => {
     return ipcRenderer.invoke(
       SELECT_THUMBNAIL_OUTPUT_CHANNEL,
       defaultName,
     ) as Promise<SaveDialogResult>;
+  },
+  selectThumbnailImage: () => {
+    return ipcRenderer.invoke(SELECT_THUMBNAIL_IMAGE_CHANNEL) as Promise<OpenLogoResult>;
   },
   selectOutputFolder: () => {
     return ipcRenderer.invoke(SELECT_OUTPUT_FOLDER_CHANNEL) as Promise<SelectFolderResult>;

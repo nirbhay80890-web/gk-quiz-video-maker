@@ -11,6 +11,7 @@ import {existsSync} from "node:fs";
 import {readFile, stat, writeFile} from "node:fs/promises";
 import path from "node:path";
 import {makeCancelSignal} from "@remotion/renderer";
+import type {AspectRatio} from "../remotion/types";
 import {
   CANCEL_RENDER_CHANNEL,
   OPEN_PATH_CHANNEL,
@@ -24,6 +25,7 @@ import {
   SELECT_MUSIC_FILE_CHANNEL,
   SELECT_OUTPUT_FOLDER_CHANNEL,
   SELECT_RENDER_OUTPUT_CHANNEL,
+  SELECT_THUMBNAIL_IMAGE_CHANNEL,
   SELECT_THUMBNAIL_OUTPUT_CHANNEL,
   type RenderRequest,
   type RenderResult,
@@ -295,13 +297,57 @@ ipcMain.handle(
   },
 );
 
-ipcMain.handle(SELECT_RENDER_OUTPUT_CHANNEL, async (event: IpcMainInvokeEvent) => {
+ipcMain.handle(SELECT_THUMBNAIL_IMAGE_CHANNEL, async (event: IpcMainInvokeEvent) => {
   assertTrustedSender(event);
 
-  const defaultPath = path.join(
-    app.getPath("downloads"),
-    `gk-quiz-9x16-${Date.now()}.mp4`,
-  );
+  const options = {
+    title: "Thumbnail Topic Image चुनें (PNG/JPG/WebP)",
+    filters: [{name: "Images", extensions: ["png", "jpg", "jpeg", "webp"]}],
+    properties: ["openFile"] as ("openFile")[],
+  };
+  const result = mainWindow
+    ? await dialog.showOpenDialog(mainWindow, options)
+    : await dialog.showOpenDialog(options);
+
+  if (result.canceled || result.filePaths.length === 0) {
+    return {canceled: true, filePath: null, dataUrl: null};
+  }
+
+  const filePath = result.filePaths[0];
+  try {
+    const buf = await readFile(filePath);
+    if (buf.byteLength > 8 * 1024 * 1024) {
+      return {
+        canceled: false,
+        filePath,
+        dataUrl: null,
+        error: "Topic image 8 MB से छोटी होनी चाहिए।",
+      };
+    }
+    const mime = getImageMimeType(filePath);
+    const dataUrl = `data:${mime};base64,${buf.toString("base64")}`;
+    return {canceled: false, filePath, dataUrl};
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    return {
+      canceled: false,
+      filePath,
+      dataUrl: null,
+      error: `Image पढ़ने में दिक्कत आई: ${message}`,
+    };
+  }
+});
+
+ipcMain.handle(
+  SELECT_RENDER_OUTPUT_CHANNEL,
+  async (event: IpcMainInvokeEvent, aspectRatio?: AspectRatio) => {
+    assertTrustedSender(event);
+
+    const ratioTag = aspectRatio === "16:9" ? "16x9" : "9x16";
+    const defaultPath = path.join(
+      app.getPath("downloads"),
+      `gk-quiz-${ratioTag}-${Date.now()}.mp4`,
+    );
   const options = {
     title: "Video कहाँ Save करें",
     defaultPath,
@@ -327,7 +373,8 @@ ipcMain.handle(SELECT_RENDER_OUTPUT_CHANNEL, async (event: IpcMainInvokeEvent) =
     canceled: result.canceled,
     outputPath: result.filePath ?? null,
   };
-});
+  },
+);
 
 ipcMain.handle(SELECT_MUSIC_FILE_CHANNEL, async (event: IpcMainInvokeEvent) => {
   assertTrustedSender(event);
@@ -450,10 +497,12 @@ ipcMain.handle(
       isPackaged: app.isPackaged,
       outputPath: targetPath,
       projectRoot: app.getAppPath(),
+      aspectRatio: input.aspectRatio,
       templateId: input.templateId,
       titleText: input.titleText,
       brandName: input.brandName,
       brandLogoSrc: input.brandLogoSrc,
+      topicImageSrc: input.topicImageSrc ?? null,
       partLabel: input.partLabel,
       questionCount: input.questionCount,
       onUpdate: sendRenderUpdate,
@@ -497,6 +546,7 @@ ipcMain.handle(
       isPackaged: app.isPackaged,
       outputPath: targetOutputPath,
       projectRoot: app.getAppPath(),
+      aspectRatio: input.aspectRatio,
       templateId: input.templateId,
       titleText: input.titleText,
       brandName: input.brandName,

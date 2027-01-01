@@ -18,9 +18,12 @@ import {
   type BgMusicTrackId,
 } from "../remotion/music";
 import {
+  DEFAULT_ASPECT_RATIO,
   DEFAULT_COUNTDOWN_SECONDS,
   DEFAULT_TEMPLATE_ID,
   DEFAULT_VOICE_PRESETS,
+  getDimensionsForAspectRatio,
+  type AspectRatio,
   type AudioClipTiming,
   type CountdownSeconds,
   type OptionLetter,
@@ -46,8 +49,6 @@ import {
 const OPTION_LETTERS: OptionLetter[] = ["A", "B", "C", "D"];
 
 const FPS = 30;
-const WIDTH = 1080;
-const HEIGHT = 1920;
 
 // Tight Shorts pacing — every gap strictly <= 0.30 sec so 5 questions stay ~<= 70s!
 const TITLE_ONLY_SEC = 2.4;
@@ -143,6 +144,7 @@ function startStaticAudioServer(dirPath: string): Promise<{
 }
 
 export async function prepareQuizVideoJob({
+  aspectRatio = DEFAULT_ASPECT_RATIO,
   templateId = DEFAULT_TEMPLATE_ID,
   titleText = DEFAULT_VIDEO_TITLE,
   brandName = DEFAULT_BRAND_NAME,
@@ -169,6 +171,7 @@ export async function prepareQuizVideoJob({
   onStatus,
   onProgress,
 }: {
+  aspectRatio?: AspectRatio;
   templateId?: TemplateId;
   titleText?: string;
   brandName?: string;
@@ -200,6 +203,8 @@ export async function prepareQuizVideoJob({
   usedSilentFallback: boolean;
   cleanup: () => Promise<void>;
 }> {
+  const {width: targetWidth, height: targetHeight} =
+    getDimensionsForAspectRatio(aspectRatio);
   const safeCountdownSec: CountdownSeconds =
     countdownSeconds === 5 || countdownSeconds === 10
       ? countdownSeconds
@@ -573,8 +578,8 @@ export async function prepareQuizVideoJob({
 
     const props: QuizVideoProps = {
       fps: FPS,
-      width: WIDTH,
-      height: HEIGHT,
+      width: targetWidth,
+      height: targetHeight,
       templateId,
       readOptions,
       speakQuestionNumber,

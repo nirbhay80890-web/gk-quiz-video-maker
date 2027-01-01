@@ -1,5 +1,6 @@
 import type {BgMusicTrackId} from "../remotion/music";
 import type {
+  AspectRatio,
   CountdownSeconds,
   TemplateId,
   VoiceId,
@@ -13,6 +14,7 @@ export type ChannelProfile = {
   voiceId: VoiceId;
   voicePresets: VoicePresets;
   countdownSeconds?: CountdownSeconds;
+  aspectRatio?: AspectRatio;
   brandLogoSrc: string;
   brandName: string;
   introText: string;

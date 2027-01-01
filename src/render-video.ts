@@ -30,10 +30,12 @@ import {
   type BgMusicTrackId,
 } from "../remotion/music";
 import {
+  DEFAULT_ASPECT_RATIO,
   DEFAULT_COUNTDOWN_SECONDS,
   DEFAULT_TEMPLATE_ID,
   DEFAULT_VOICE_ID,
   DEFAULT_VOICE_PRESETS,
+  type AspectRatio,
   type CountdownSeconds,
   type QuizQuestionInput,
   type TemplateId,
@@ -116,6 +118,7 @@ export const renderVideo = async ({
   isPackaged,
   outputPath,
   projectRoot,
+  aspectRatio = DEFAULT_ASPECT_RATIO,
   templateId = DEFAULT_TEMPLATE_ID,
   titleText = DEFAULT_VIDEO_TITLE,
   brandName = DEFAULT_BRAND_NAME,
@@ -143,6 +146,7 @@ export const renderVideo = async ({
   isPackaged: boolean;
   outputPath: string;
   projectRoot: string;
+  aspectRatio?: AspectRatio;
   templateId?: TemplateId;
   titleText?: string;
   brandName?: string;
@@ -197,6 +201,7 @@ export const renderVideo = async ({
     });
 
     const job = await prepareQuizVideoJob({
+      aspectRatio,
       templateId,
       titleText,
       brandName,
@@ -297,7 +302,7 @@ export const renderVideo = async ({
 
     onUpdate?.({
       type: "status",
-      message: "9:16 animated video render हो रहा है...",
+      message: `${aspectRatio} animated video render हो रहा है...`,
     });
 
     await renderMedia({
@@ -378,10 +383,12 @@ export const renderThumbnail = async ({
   isPackaged,
   outputPath,
   projectRoot,
+  aspectRatio = DEFAULT_ASPECT_RATIO,
   templateId = DEFAULT_TEMPLATE_ID,
   titleText = DEFAULT_VIDEO_TITLE,
   brandName = DEFAULT_BRAND_NAME,
   brandLogoSrc = DEFAULT_BRAND_LOGO_STATIC,
+  topicImageSrc = null,
   partLabel,
   questionCount,
   onUpdate,
@@ -389,10 +396,12 @@ export const renderThumbnail = async ({
   isPackaged: boolean;
   outputPath: string;
   projectRoot: string;
+  aspectRatio?: AspectRatio;
   templateId?: TemplateId;
   titleText?: string;
   brandName?: string;
   brandLogoSrc?: string;
+  topicImageSrc?: string | null;
   partLabel?: string;
   questionCount?: number;
   onUpdate?: (update: RenderUpdate) => void;
@@ -434,10 +443,12 @@ export const renderThumbnail = async ({
   });
 
   const inputProps = {
+    aspectRatio,
     templateId,
     titleText,
     brandName,
     brandLogoSrc,
+    topicImageSrc: topicImageSrc || undefined,
     partLabel,
     questionCount,
   };
@@ -450,9 +461,10 @@ export const renderThumbnail = async ({
     browserExecutable,
   });
 
+  const dims = aspectRatio === "16:9" ? "1920×1080" : "1080×1920";
   onUpdate?.({
     type: "status",
-    message: "1080×1920 Thumbnail PNG बन रहा है...",
+    message: `${dims} Thumbnail PNG बन रहा है...`,
   });
 
   await renderStill({

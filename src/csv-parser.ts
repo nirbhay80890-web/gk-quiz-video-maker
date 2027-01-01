@@ -3,12 +3,16 @@ import {
   DEFAULT_BRAND_LOGO_STATIC,
   DEFAULT_BRAND_NAME,
   DEFAULT_VIDEO_TITLE,
+  checkQuestionFitOnHorizontal,
   checkQuestionFitOnVertical,
 } from "../remotion/layout";
 import {
+  DEFAULT_ASPECT_RATIO,
   DEFAULT_BG_MUSIC_STATIC,
   DEFAULT_COUNTDOWN_SECONDS,
   DEFAULT_TEMPLATE_ID,
+  getDimensionsForAspectRatio,
+  type AspectRatio,
   type CountdownSeconds,
   type OptionLetter,
   type QuizQuestionInput,
@@ -145,7 +149,10 @@ function isHeaderRow(fields: string[]): boolean {
   return qHeader && (aHeader || ansHeader);
 }
 
-export function parseQuizInput(rawInput: string): ParseQuizResult {
+export function parseQuizInput(
+  rawInput: string,
+  aspectRatio: AspectRatio = DEFAULT_ASPECT_RATIO,
+): ParseQuizResult {
   const cleaned = stripBom(rawInput ?? "");
   if (!cleaned.trim()) {
     return {
@@ -250,18 +257,27 @@ export function parseQuizInput(rawInput: string): ParseQuizResult {
       explanation: explanation || undefined,
     });
 
-    const fit = checkQuestionFitOnVertical(questionText, options);
+    const fit =
+      aspectRatio === "16:9"
+        ? checkQuestionFitOnHorizontal(questionText, options)
+        : checkQuestionFitOnVertical(questionText, options);
     if (fit.questionMightOverflow) {
       warnings.push({
         questionIndex: qIndex,
         lineNumber: lineNo,
-        message: `सवाल ${qIndex} (पंक्ति ${lineNo}) बहुत लंबा है (${questionText.length} अक्षर)। अक्षर ${fit.questionFontSize}px तक छोटे किए जाएँगे — फिर भी थोड़ा छोटा करने पर बेहतर दिखेगा।`,
+        message:
+          aspectRatio === "16:9"
+            ? `16:9 — सवाल ${qIndex} (पंक्ति ${lineNo}) बहुत लंबा है (${questionText.length} अक्षर)। अक्षर ${fit.questionFontSize}px तक छोटे होंगे — थोड़ा छोटा करने पर बेहतर दिखेगा।`
+            : `सवाल ${qIndex} (पंक्ति ${lineNo}) बहुत लंबा है (${questionText.length} अक्षर)। अक्षर ${fit.questionFontSize}px तक छोटे किए जाएँगे — फिर भी थोड़ा छोटा करने पर बेहतर दिखेगा।`,
       });
     } else if (fit.shrunkOptions) {
       warnings.push({
         questionIndex: qIndex,
         lineNumber: lineNo,
-        message: `सवाल ${qIndex} (पंक्ति ${lineNo}): कोई option लंबा होने से text ${fit.optionFontSize}px तक छोटा होगा (छोटे options 52–54px पर दिखेंगे)।`,
+        message:
+          aspectRatio === "16:9"
+            ? `16:9 — सवाल ${qIndex} (पंक्ति ${lineNo}): कोई option लंबा होने से text ${fit.optionFontSize}px तक छोटा होगा (2×2 layout)।`
+            : `सवाल ${qIndex} (पंक्ति ${lineNo}): कोई option लंबा होने से text ${fit.optionFontSize}px तक छोटा होगा (छोटे options 52–54px पर दिखेंगे)।`,
       });
     }
   }
@@ -292,6 +308,7 @@ function estimateWords(text: string, durationSec: number): WordTiming[] {
 }
 
 export function buildPreviewVideoProps({
+  aspectRatio = DEFAULT_ASPECT_RATIO,
   templateId = DEFAULT_TEMPLATE_ID,
   titleText = DEFAULT_VIDEO_TITLE,
   brandName = DEFAULT_BRAND_NAME,
@@ -306,6 +323,7 @@ export function buildPreviewVideoProps({
   bgMusicEnabled = true,
   voicePresets,
 }: {
+  aspectRatio?: AspectRatio;
   templateId?: TemplateId;
   titleText?: string;
   brandName?: string;
@@ -321,8 +339,7 @@ export function buildPreviewVideoProps({
   voicePresets: VoicePresets;
 }): QuizVideoProps {
   const FPS = 30;
-  const WIDTH = 1080;
-  const HEIGHT = 1920;
+  const {width: WIDTH, height: HEIGHT} = getDimensionsForAspectRatio(aspectRatio);
   const safeCountdownSec: CountdownSeconds =
     countdownSeconds === 5 || countdownSeconds === 10
       ? countdownSeconds

@@ -1,5 +1,6 @@
 import React from "react";
 import {AbsoluteFill, interpolate, useCurrentFrame, useVideoConfig} from "remotion";
+import {RiverBackgroundHorizontal} from "./RiverBackgroundHorizontal";
 
 const CLOUD_LAYERS = [
   {baseX: 80, y: 165, scale: 1.15, speed: 14, opacity: 0.72, top: "#9e6b85", mid: "#e8a598", rim: "#ffe5a8"},
@@ -144,7 +145,10 @@ const OrganicBush: React.FC<{x: number; y: number; scale: number}> = ({x, y, sca
  */
 export const RiverBackground: React.FC = () => {
   const frame = useCurrentFrame();
-  const {fps} = useVideoConfig();
+  const {fps, width, height} = useVideoConfig();
+  if (width > height) {
+    return <RiverBackgroundHorizontal />;
+  }
   const t = frame / fps;
 
   // Slow cinematic camera zoom + gentle horizontal breathing pan

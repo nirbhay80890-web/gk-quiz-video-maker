@@ -5,6 +5,27 @@ export type OptionLetter = "A" | "B" | "C" | "D";
 export type VoiceId = "hi-IN-SwaraNeural" | "hi-IN-MadhurNeural";
 export const DEFAULT_VOICE_ID: VoiceId = "hi-IN-SwaraNeural";
 
+export type AspectRatio = "9:16" | "16:9";
+export const DEFAULT_ASPECT_RATIO: AspectRatio = "9:16";
+export const ASPECT_RATIO_OPTIONS: ReadonlyArray<{
+  value: AspectRatio;
+  label: string;
+  width: number;
+  height: number;
+}> = [
+  {value: "9:16", label: "9:16 Shorts", width: 1080, height: 1920},
+  {value: "16:9", label: "16:9 Long", width: 1920, height: 1080},
+];
+
+export function getDimensionsForAspectRatio(ratio: AspectRatio = DEFAULT_ASPECT_RATIO): {
+  width: number;
+  height: number;
+} {
+  return ratio === "16:9"
+    ? {width: 1920, height: 1080}
+    : {width: 1080, height: 1920};
+}
+
 export type CountdownSeconds = 3 | 5 | 10;
 export const COUNTDOWN_OPTIONS: CountdownSeconds[] = [3, 5, 10];
 export const DEFAULT_COUNTDOWN_SECONDS: CountdownSeconds = 3;

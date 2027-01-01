@@ -9,6 +9,7 @@ import {
 import {
   DEFAULT_BG_MUSIC_STATIC,
   DEFAULT_TEMPLATE_ID,
+  getDimensionsForAspectRatio,
   type QuizVideoProps,
 } from "./types";
 
@@ -70,6 +71,7 @@ const defaultProps: QuizVideoProps = {
 };
 
 const defaultThumbnailProps: QuizThumbnailProps = {
+  aspectRatio: "9:16",
   templateId: DEFAULT_TEMPLATE_ID,
   titleText: DEFAULT_VIDEO_TITLE,
   brandName: DEFAULT_BRAND_NAME,
@@ -105,6 +107,13 @@ export const RemotionRoot: React.FC = () => {
         width={WIDTH}
         height={HEIGHT}
         defaultProps={defaultThumbnailProps}
+        calculateMetadata={({props}) => {
+          const dims = getDimensionsForAspectRatio(props.aspectRatio);
+          return {
+            width: dims.width,
+            height: dims.height,
+          };
+        }}
       />
     </>
   );

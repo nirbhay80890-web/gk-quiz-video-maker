@@ -103,13 +103,13 @@ jobs:
           $ffmpeg = (Resolve-Path "out\GKQuizVideoMaker-win32-x64\resources\app.asar.unpacked\node_modules\@remotion\compositor-win32-x64-msvc\ffmpeg.exe").Path
           & $ffmpeg -hide_banner -i $outVideo -vn -af "loudnorm=I=-14:TP=-1.2:LRA=11:print_format=json" -f null - 2>&1 | Select-String -Pattern "input_i|input_tp|input_lra"
 
-          Copy-Item $outVideo "sample-5q-rivers-v0.9.3.mp4"
+          Copy-Item $outVideo "sample-5q-rivers-v0.10.0.mp4"
 
       - name: Upload integration test video artifact
         uses: actions/upload-artifact@v4
         with:
-          name: sample-5q-rivers-v0.9.3
-          path: sample-5q-rivers-v0.9.3.mp4
+          name: sample-5q-rivers-v0.10.0
+          path: sample-5q-rivers-v0.10.0.mp4
           retention-days: 14
 
       - name: Locate Setup.exe installer
@@ -132,7 +132,7 @@ jobs:
           if ("${{ github.ref }}" -like "refs/tags/*") {
             $tag = "${{ github.ref_name }}"
           } else {
-            $tag = "part-10-v0.9.3"
+            $tag = "part-11-v0.10.0"
           }
           Write-Host "Release tag: $tag"
           "tag=$tag" >> $env:GITHUB_OUTPUT
@@ -141,15 +141,17 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.release_tag.outputs.tag }}
-          name: "GK Quiz Video Maker — v0.9.3 (${{ steps.release_tag.outputs.tag }})"
+          name: "GK Quiz Video Maker — v0.10.0 (${{ steps.release_tag.outputs.tag }})"
           body: |
-            Windows x64 installer **v0.9.3** + **5-question sample MP4** (`sample-5q-rivers-v0.9.3.mp4`).
+            Windows x64 installer **v0.10.0** + **5-question sample MP4** (`sample-5q-rivers-v0.10.0.mp4`).
 
             - Installer size: ${{ steps.installer.outputs.size_mb }} MB
-            - Upgraded golden-morning 6-layer parallax SVG `RiverBackground` (god rays, misty mountains, reflections, sculpted boulders, organic trees/bushes, foreground reeds, rocking boat, slow camera zoom)
+            - **Thumbnail topic image upload** (PNG/JPG/WebP picker, preview, remove): 9:16 shows image above title with smaller logo; 16:9 shows title left & image right; unchanged when omitted; works in single & batch
+            - **16:9 (`1920×1080`) Long Video layout**: dedicated horizontal layout (question top, 2×2 options, timer/answer/explanation bottom), saved in channel profile, separate 16:9 fit check & warnings, native 16:9 `RiverBackgroundHorizontal` / `DefaultBackground` / 8 templates
+            - 9:16 Shorts output verified byte-for-byte identical via SHA256 before/after stills
           draft: false
           prerelease: true
           make_latest: "true"
           files: |
             ${{ steps.installer.outputs.path }}
-            sample-5q-rivers-v0.9.3.mp4
+            sample-5q-rivers-v0.10.0.mp4

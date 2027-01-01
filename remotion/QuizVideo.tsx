@@ -14,7 +14,10 @@ import {
 import {ensureQuizFontsLoaded} from "./fonts";
 import {
   DEFAULT_BRAND_LOGO_STATIC,
+  HORIZONTAL_LAYOUT,
   VERTICAL_LAYOUT,
+  getHorizontalOptionFontSize,
+  getHorizontalQuestionFontSize,
   getOptionFontSize,
   getQuestionFontSize,
   getQuestionLineHeight,
@@ -472,7 +475,8 @@ const IntroOrTitleScene: React.FC<{
   isPreview: boolean;
 }> = ({template, titleText, section, brandName, brandLogoSrc, isPreview}) => {
   const frame = useCurrentFrame();
-  const {fps, durationInFrames} = useVideoConfig();
+  const {fps, durationInFrames, width, height} = useVideoConfig();
+  const isLandscape = width > height;
 
   const titleSpring = spring({
     frame,
@@ -493,6 +497,121 @@ const IntroOrTitleScene: React.FC<{
 
   const cardTextColor = template.isLightTheme ? "#0f172a" : "#ffffff";
   const cardBg = template.isLightTheme ? "#ffffff" : template.questionBg;
+
+  if (isLandscape) {
+    return (
+      <AbsoluteFill
+        style={{
+          fontFamily: template.fontFamily,
+          color: cardTextColor,
+          paddingTop: 56,
+          paddingLeft: 86,
+          paddingRight: 86,
+          paddingBottom: 56,
+          display: "flex",
+          flexDirection: "row",
+          alignItems: "center",
+          justifyContent: "center",
+          gap: 72,
+          opacity: exitOpacity,
+        }}
+      >
+        {!isPreview && section?.audio.src ? <Audio src={section.audio.src} /> : null}
+
+        <div style={{flexShrink: 0}}>
+          <CenteredBrandLogo
+            template={template}
+            brandName={brandName}
+            brandLogoSrc={brandLogoSrc}
+            size={HORIZONTAL_LAYOUT.introLogoSize}
+          />
+        </div>
+
+        <div
+          style={{
+            flex: 1,
+            minWidth: 0,
+            display: "flex",
+            flexDirection: "column",
+            alignItems: "flex-start",
+            justifyContent: "center",
+            gap: 28,
+          }}
+        >
+          {titleText.trim() ? (
+            <div
+              style={{
+                width: "100%",
+                transform: `scale(${interpolate(titleSpring, [0, 1], [0.94, 1])}) translateY(${interpolate(
+                  titleSpring,
+                  [0, 1],
+                  [10, 0],
+                )}px)`,
+                opacity: 1,
+              }}
+            >
+              <div
+                style={{
+                  display: "inline-block",
+                  background: template.titleChipBg,
+                  color: template.titleChipText,
+                  padding: "10px 28px",
+                  borderRadius: template.id === "exam-paper" || template.id === "sports-scoreboard" ? 10 : 999,
+                  fontSize: 28,
+                  fontWeight: 800,
+                  marginBottom: 14,
+                  boxShadow: "0 10px 26px rgba(0, 0, 0, 0.25)",
+                }}
+              >
+                {template.hindiTag} · GK QUIZ
+              </div>
+              <div
+                style={{
+                  fontSize: Math.min(68, getTitleHookFontSize(titleText)),
+                  lineHeight: 1.2,
+                  fontWeight: 800,
+                  color: template.titleTextColor,
+                  textShadow: template.isLightTheme
+                    ? "0 2px 8px rgba(255,255,255,0.8)"
+                    : "0 8px 30px rgba(0, 0, 0, 0.65)",
+                  wordBreak: "break-word",
+                }}
+              >
+                {titleText}
+              </div>
+            </div>
+          ) : null}
+
+          {section && section.text.trim() ? (
+            <div
+              style={{
+                width: "100%",
+                background: cardBg,
+                color: cardTextColor,
+                borderRadius: template.questionRadius,
+                padding: "30px 38px",
+                border: `5px solid ${template.questionBorder}`,
+                boxShadow: template.questionShadow,
+              }}
+            >
+              <WordSyncedText
+                text={section.text}
+                words={section.audio.words}
+                relativeSec={relativeSec}
+                isSpeechActive={isIntroSpeaking}
+                fontSize={Math.min(50, getCardBodyFontSize(section.text))}
+                lineHeight={1.32}
+                textAlign="left"
+                baseColor={cardTextColor}
+                highlightBg={template.introHighlightBg}
+                highlightColor={template.introHighlightText}
+              />
+            </div>
+          ) : null}
+        </div>
+      </AbsoluteFill>
+    );
+  }
 
   return (
     <AbsoluteFill
@@ -604,13 +723,102 @@ const OutroScene: React.FC<{
   isPreview: boolean;
 }> = ({template, section, brandName, brandLogoSrc, isPreview}) => {
   const frame = useCurrentFrame();
-  const {fps} = useVideoConfig();
+  const {fps, width, height} = useVideoConfig();
+  const isLandscape = width > height;
   const appear = spring({frame, fps, config: {damping: 13, stiffness: 145}});
   const relativeSec = frame / fps;
   const isSpeaking = relativeSec >= 0 && relativeSec <= section.audio.durationSec + 0.15;
 
   const cardTextColor = template.isLightTheme ? "#0f172a" : "#ffffff";
   const cardBg = template.isLightTheme ? "#ffffff" : template.questionBg;
+
+  if (isLandscape) {
+    return (
+      <AbsoluteFill
+        style={{
+          fontFamily: template.fontFamily,
+          color: cardTextColor,
+          paddingTop: 56,
+          paddingLeft: 86,
+          paddingRight: 86,
+          paddingBottom: 56,
+          display: "flex",
+          flexDirection: "row",
+          alignItems: "center",
+          justifyContent: "center",
+          gap: 72,
+        }}
+      >
+        {!isPreview && section.audio.src ? <Audio src={section.audio.src} /> : null}
+
+        <div style={{flexShrink: 0}}>
+          <CenteredBrandLogo
+            template={template}
+            brandName={brandName}
+            brandLogoSrc={brandLogoSrc}
+            size={HORIZONTAL_LAYOUT.introLogoSize}
+          />
+        </div>
+
+        <div
+          style={{
+            flex: 1,
+            minWidth: 0,
+            display: "flex",
+            flexDirection: "column",
+            alignItems: "flex-start",
+            justifyContent: "center",
+            gap: 28,
+          }}
+        >
+          <div
+            style={{
+              background: template.outroChipBg,
+              color: template.outroChipText,
+              padding: "14px 44px",
+              borderRadius: template.id === "exam-paper" || template.id === "sports-scoreboard" ? 10 : 999,
+              fontSize: 44,
+              fontWeight: 800,
+              boxShadow: "0 12px 30px rgba(0, 0, 0, 0.25)",
+              opacity: 1,
+              transform: `scale(${interpolate(appear, [0, 1], [0.9, 1])})`,
+            }}
+          >
+            धन्यवाद!
+          </div>
+
+          {section.text.trim() ? (
+            <div
+              style={{
+                width: "100%",
+                background: cardBg,
+                color: cardTextColor,
+                borderRadius: template.questionRadius,
+                padding: "36px 40px",
+                border: `5px solid ${template.questionBorder}`,
+                boxShadow: template.questionShadow,
+                opacity: 1,
+                transform: `translateY(${interpolate(appear, [0, 1], [14, 0])}px)`,
+              }}
+            >
+              <WordSyncedText
+                text={section.text}
+                words={section.audio.words}
+                relativeSec={relativeSec}
+                isSpeechActive={isSpeaking}
+                fontSize={Math.min(52, getCardBodyFontSize(section.text))}
+                lineHeight={1.34}
+                textAlign="left"
+                baseColor={cardTextColor}
+                highlightBg={template.outroHighlightBg}
+                highlightColor={template.outroHighlightText}
+              />
+            </div>
+          ) : null}
+        </div>
+      </AbsoluteFill>
+    );
+  }
 
   return (
     <AbsoluteFill
@@ -794,7 +1002,8 @@ const QuestionScene: React.FC<{
   isPreview,
 }) => {
   const frame = useCurrentFrame();
-  const {fps} = useVideoConfig();
+  const {fps, width, height} = useVideoConfig();
+  const isLandscape = width > height;
 
   const enterSpring = spring({
     frame,
@@ -861,10 +1070,14 @@ const QuestionScene: React.FC<{
     extrapolateRight: "clamp",
   });
 
-  const isTwoCol = template.optionLayout === "grid-2x2";
-  const qFontSize = getQuestionFontSize(question.question);
+  const isTwoCol = isLandscape ? true : template.optionLayout === "grid-2x2";
+  const qFontSize = isLandscape
+    ? getHorizontalQuestionFontSize(question.question)
+    : getQuestionFontSize(question.question);
   const qLineHeight = getQuestionLineHeight(qFontSize);
-  const optFontSize = getOptionFontSize(question.options, isTwoCol);
+  const optFontSize = isLandscape
+    ? getHorizontalOptionFontSize(question.options)
+    : getOptionFontSize(question.options, isTwoCol);
 
   const qRelativeSec = (frame - question.questionStartFrame) / fps;
   const qIsSpeaking =
@@ -891,14 +1104,14 @@ const QuestionScene: React.FC<{
       style={{
         fontFamily: template.fontFamily,
         color: template.optionText,
-        paddingTop: VERTICAL_LAYOUT.paddingTop,
-        paddingLeft: VERTICAL_LAYOUT.paddingLeft,
-        paddingRight: VERTICAL_LAYOUT.paddingRight,
-        paddingBottom: VERTICAL_LAYOUT.paddingBottom,
+        paddingTop: isLandscape ? HORIZONTAL_LAYOUT.paddingTop : VERTICAL_LAYOUT.paddingTop,
+        paddingLeft: isLandscape ? HORIZONTAL_LAYOUT.paddingLeft : VERTICAL_LAYOUT.paddingLeft,
+        paddingRight: isLandscape ? HORIZONTAL_LAYOUT.paddingRight : VERTICAL_LAYOUT.paddingRight,
+        paddingBottom: isLandscape ? HORIZONTAL_LAYOUT.paddingBottom : VERTICAL_LAYOUT.paddingBottom,
         display: "flex",
         flexDirection: "column",
         justifyContent: "space-between",
-        gap: VERTICAL_LAYOUT.sectionGap,
+        gap: isLandscape ? HORIZONTAL_LAYOUT.sectionGap : VERTICAL_LAYOUT.sectionGap,
         opacity: enterOpacity * exitOpacity,
         transform: getSceneTransitionTransform(template.animStyle, enterSpring, exitFrac),
       }}
@@ -1024,17 +1237,25 @@ const QuestionScene: React.FC<{
           minHeight: 0,
           display: "flex",
           flexDirection: "column",
-          justifyContent:
-            question.topic === "river" ? "flex-start" : "space-between",
-          gap: question.topic === "river" ? 28 : 24,
+          justifyContent: isLandscape
+            ? "space-between"
+            : question.topic === "river"
+              ? "flex-start"
+              : "space-between",
+          gap: isLandscape ? 18 : question.topic === "river" ? 28 : 24,
         }}
       >
         {/* Question Card */}
         <div
           style={{
-            flex: question.topic === "river" ? "0 0 auto" : 1,
-            minHeight:
-              question.topic === "river"
+            flex: isLandscape
+              ? 1
+              : question.topic === "river"
+                ? "0 0 auto"
+                : 1,
+            minHeight: isLandscape
+              ? 0
+              : question.topic === "river"
                 ? 0
                 : isShowingExplanation
                   ? 185
@@ -1044,13 +1265,15 @@ const QuestionScene: React.FC<{
             background: template.questionBg,
             color: template.questionText,
             borderRadius: template.questionRadius,
-            padding: `${
-              isShowingExplanation
-                ? 16
-                : question.topic === "river"
-                  ? 20
-                  : VERTICAL_LAYOUT.questionCardPaddingY
-            }px ${VERTICAL_LAYOUT.questionCardPaddingX}px`,
+            padding: isLandscape
+              ? `${isShowingExplanation ? 14 : HORIZONTAL_LAYOUT.questionCardPaddingY}px ${HORIZONTAL_LAYOUT.questionCardPaddingX}px`
+              : `${
+                  isShowingExplanation
+                    ? 16
+                    : question.topic === "river"
+                      ? 20
+                      : VERTICAL_LAYOUT.questionCardPaddingY
+                }px ${VERTICAL_LAYOUT.questionCardPaddingX}px`,
             boxShadow: template.questionShadow,
             border:
               template.id === "chalkboard"
@@ -1070,10 +1293,14 @@ const QuestionScene: React.FC<{
               relativeSec={qRelativeSec}
               isSpeechActive={qIsSpeaking}
               fontSize={
-                isShowingExplanation ? Math.max(24, Math.round(qFontSize * 0.82)) : qFontSize
+                isShowingExplanation
+                  ? Math.max(isLandscape ? 22 : 24, Math.round(qFontSize * 0.82))
+                  : qFontSize
               }
-              lineHeight={isShowingExplanation ? 1.24 : qLineHeight}
-              textAlign={qFontSize >= 46 ? "center" : "left"}
+              lineHeight={
+                isShowingExplanation ? (isLandscape ? 1.2 : 1.24) : qLineHeight
+              }
+              textAlign={isLandscape ? "center" : qFontSize >= 46 ? "center" : "left"}
               baseColor={template.questionText}
               highlightBg={template.questionHighlightBg}
               highlightColor={template.questionHighlightText}
@@ -1084,14 +1311,14 @@ const QuestionScene: React.FC<{
           </div>
         </div>
 
-        {/* Options Container — 2×2 Grid for TV Quiz Show & Space, Tall Stack for others */}
+        {/* Options Container — always 2×2 in 16:9; 2×2 for TV Quiz Show & Space / stack for others in 9:16 */}
         <div
           style={
             isTwoCol
               ? {
                   display: "grid",
                   gridTemplateColumns: "1fr 1fr",
-                  gap: 20,
+                  gap: isLandscape ? `${HORIZONTAL_LAYOUT.optionGapY}px ${HORIZONTAL_LAYOUT.optionGapX}px` : 20,
                   flexShrink: 0,
                 }
               : {
@@ -1167,16 +1394,23 @@ const QuestionScene: React.FC<{
                   : "0 10px 24px rgba(0, 0, 0, 0.28)";
 
             const finalOpacity = appearOpacity * (showAsDimmed ? 0.36 : 1);
+            const useStackedCell = !isLandscape && isTwoCol;
 
             return (
               <div
                 key={letter}
                 style={{
-                  minHeight: isTwoCol ? 204 : VERTICAL_LAYOUT.optionMinHeight,
+                  minHeight: isLandscape
+                    ? HORIZONTAL_LAYOUT.optionMinHeight
+                    : isTwoCol
+                      ? 204
+                      : VERTICAL_LAYOUT.optionMinHeight,
                   display: "flex",
-                  padding: isTwoCol
-                    ? "18px 26px"
-                    : `${VERTICAL_LAYOUT.optionPaddingY}px ${VERTICAL_LAYOUT.optionPaddingX}px`,
+                  padding: isLandscape
+                    ? `${HORIZONTAL_LAYOUT.optionPaddingY}px ${HORIZONTAL_LAYOUT.optionPaddingX}px`
+                    : isTwoCol
+                      ? "18px 26px"
+                      : `${VERTICAL_LAYOUT.optionPaddingY}px ${VERTICAL_LAYOUT.optionPaddingX}px`,
                   borderRadius: template.optionRadius,
                   background: bg,
                   border:
@@ -1200,19 +1434,35 @@ const QuestionScene: React.FC<{
                   style={{
                     width: "100%",
                     display: "flex",
-                    flexDirection: isTwoCol ? "column" : "row",
+                    flexDirection: useStackedCell ? "column" : "row",
                     alignItems: "center",
-                    justifyContent: isTwoCol ? "center" : "flex-start",
-                    textAlign: isTwoCol ? "center" : "left",
-                    gap: isTwoCol ? 12 : VERTICAL_LAYOUT.optionBadgeGap,
+                    justifyContent: useStackedCell ? "center" : "flex-start",
+                    textAlign: useStackedCell ? "center" : "left",
+                    gap: isLandscape
+                      ? HORIZONTAL_LAYOUT.optionBadgeGap
+                      : useStackedCell
+                        ? 12
+                        : VERTICAL_LAYOUT.optionBadgeGap,
                     opacity: finalOpacity,
                   }}
                 >
                   <div
                     style={{
-                      width: isTwoCol ? 64 : VERTICAL_LAYOUT.optionBadgeSize,
-                      height: isTwoCol ? 64 : VERTICAL_LAYOUT.optionBadgeSize,
-                      minWidth: isTwoCol ? 64 : VERTICAL_LAYOUT.optionBadgeSize,
+                      width: isLandscape
+                        ? HORIZONTAL_LAYOUT.optionBadgeSize
+                        : useStackedCell
+                          ? 64
+                          : VERTICAL_LAYOUT.optionBadgeSize,
+                      height: isLandscape
+                        ? HORIZONTAL_LAYOUT.optionBadgeSize
+                        : useStackedCell
+                          ? 64
+                          : VERTICAL_LAYOUT.optionBadgeSize,
+                      minWidth: isLandscape
+                        ? HORIZONTAL_LAYOUT.optionBadgeSize
+                        : useStackedCell
+                          ? 64
+                          : VERTICAL_LAYOUT.optionBadgeSize,
                       borderRadius: template.id === "sports-scoreboard" ? 10 : "50%",
                       border:
                         template.id === "exam-paper" && !isReadingNow && !showAsCorrect
@@ -1223,7 +1473,7 @@ const QuestionScene: React.FC<{
                       display: "flex",
                       alignItems: "center",
                       justifyContent: "center",
-                      fontSize: isTwoCol ? 36 : 42,
+                      fontSize: isLandscape ? 32 : useStackedCell ? 36 : 42,
                       fontWeight: 800,
                       flexShrink: 0,
                     }}
@@ -1232,7 +1482,7 @@ const QuestionScene: React.FC<{
                   </div>
                   <div
                     style={{
-                      flex: isTwoCol ? undefined : 1,
+                      flex: useStackedCell ? undefined : 1,
                       fontSize: optFontSize,
                       lineHeight: 1.22,
                       fontWeight: 800,
@@ -1249,11 +1499,17 @@ const QuestionScene: React.FC<{
         </div>
       </div>
 
-      {/* Dedicated Timer / Answer Slot RIGHT BELOW Options (above bottom 20% safe zone) */}
+      {/* Dedicated Timer / Answer Slot RIGHT BELOW Options */}
       <div
         style={{
-          height: isShowingExplanation ? "auto" : VERTICAL_LAYOUT.timerSlotHeight,
-          minHeight: VERTICAL_LAYOUT.timerSlotHeight,
+          height: isShowingExplanation
+            ? "auto"
+            : isLandscape
+              ? HORIZONTAL_LAYOUT.timerSlotHeight
+              : VERTICAL_LAYOUT.timerSlotHeight,
+          minHeight: isLandscape
+            ? HORIZONTAL_LAYOUT.timerSlotHeight
+            : VERTICAL_LAYOUT.timerSlotHeight,
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
@@ -1266,8 +1522,9 @@ const QuestionScene: React.FC<{
               style={{
                 width: "100%",
                 display: "flex",
-                flexDirection: "column",
-                gap: 12,
+                flexDirection: isLandscape ? "row" : "column",
+                alignItems: isLandscape ? "stretch" : undefined,
+                gap: isLandscape ? 20 : 12,
               }}
             >
               <div
@@ -1275,30 +1532,46 @@ const QuestionScene: React.FC<{
                   display: "flex",
                   alignItems: "center",
                   justifyContent: "center",
-                  width: "100%",
-                  padding: "16px 28px",
+                  width: isLandscape ? "42%" : "100%",
+                  flexShrink: isLandscape ? 0 : undefined,
+                  padding: isLandscape ? "14px 24px" : "16px 28px",
                   borderRadius: template.answerBannerRadius,
                   background: template.answerBannerBg,
                   border: `4px solid ${template.answerBannerBorder}`,
                   boxShadow: "0 12px 28px rgba(0, 0, 0, 0.3)",
                   color: template.answerBannerText,
-                  fontSize: 44,
+                  fontSize: isLandscape
+                    ? Math.min(34, getBannerFontSize(answerBannerLabel))
+                    : 44,
                   fontWeight: 800,
                   lineHeight: 1.2,
                   textAlign: "center",
+                  wordBreak: "break-word",
                 }}
               >
                 {answerBannerLabel}
               </div>
               <div
                 style={{
-                  width: "100%",
-                  padding: "18px 26px",
+                  flex: isLandscape ? 1 : undefined,
+                  width: isLandscape ? undefined : "100%",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  padding: isLandscape ? "14px 24px" : "18px 26px",
                   borderRadius: template.questionRadius > 24 ? 24 : template.questionRadius,
                   background: template.isLightTheme ? "#ffffff" : "rgba(15, 23, 42, 0.96)",
                   border: `4px solid ${template.logoRingColor}`,
                   color: template.isLightTheme ? "#0f172a" : "#f8fafc",
-                  fontSize: question.explanation.length <= 55 ? 46 : 42,
+                  fontSize: isLandscape
+                    ? question.explanation.length <= 75
+                      ? 32
+                      : question.explanation.length <= 130
+                        ? 27
+                        : 23
+                    : question.explanation.length <= 55
+                      ? 46
+                      : 42,
                   fontWeight: 700,
                   lineHeight: 1.24,
                   textAlign: "center",
@@ -1316,7 +1589,7 @@ const QuestionScene: React.FC<{
                 alignItems: "center",
                 justifyContent: "center",
                 width: "100%",
-                padding: "30px 34px",
+                padding: isLandscape ? "22px 34px" : "30px 34px",
                 borderRadius: template.answerBannerRadius,
                 background: template.answerBannerBg,
                 border: `4px solid ${template.answerBannerBorder}`,
@@ -1329,7 +1602,7 @@ const QuestionScene: React.FC<{
             >
               <span
                 style={{
-                  fontSize: answerBannerFontSize,
+                  fontSize: isLandscape ? Math.min(44, answerBannerFontSize) : answerBannerFontSize,
                   lineHeight: 1.22,
                   fontWeight: 800,
                   wordBreak: "break-word",
@@ -1340,13 +1613,27 @@ const QuestionScene: React.FC<{
             </div>
           )
         ) : isInCountdown ? (
-          <TemplateTimer
-            template={template}
-            secondsLeft={countdownSecondsLeft}
-            progress={countdownProgress}
-            popIn={countdownPopIn}
-            numberPulse={numberPulse}
-          />
+          <div
+            style={
+              isLandscape
+                ? {
+                    transform: "scale(0.82)",
+                    transformOrigin: "center center",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                  }
+                : undefined
+            }
+          >
+            <TemplateTimer
+              template={template}
+              secondsLeft={countdownSecondsLeft}
+              progress={countdownProgress}
+              popIn={countdownPopIn}
+              numberPulse={numberPulse}
+            />
+          </div>
         ) : null}
       </div>
     </AbsoluteFill>

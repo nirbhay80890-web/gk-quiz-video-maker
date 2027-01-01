@@ -20,12 +20,16 @@ import {
 } from "../remotion/music";
 import {QUIZ_TEMPLATES} from "../remotion/templates";
 import {
+  ASPECT_RATIO_OPTIONS,
   COUNTDOWN_OPTIONS,
+  DEFAULT_ASPECT_RATIO,
   DEFAULT_COUNTDOWN_SECONDS,
   DEFAULT_TEMPLATE_ID,
   DEFAULT_VOICE_ID,
   DEFAULT_VOICE_PRESETS,
   VOICE_PRESETS_SCHEMA_VERSION,
+  getDimensionsForAspectRatio,
+  type AspectRatio,
   type CountdownSeconds,
   type PartProsody,
   type QuizVideoProps,
@@ -167,6 +171,9 @@ export const App: React.FC = () => {
   const [countdownSeconds, setCountdownSeconds] = useState<CountdownSeconds>(
     DEFAULT_COUNTDOWN_SECONDS,
   );
+  const [aspectRatio, setAspectRatio] = useState<AspectRatio>(DEFAULT_ASPECT_RATIO);
+  const [topicImageSrc, setTopicImageSrc] = useState<string | null>(null);
+  const [topicImageName, setTopicImageName] = useState<string | null>(null);
   const [showExplanation, setShowExplanation] = useState(false);
   const [shuffleOptions, setShuffleOptions] = useState(false);
   const [profiles, setProfiles] = useState<ChannelProfile[]>(loadProfiles);
@@ -219,7 +226,10 @@ export const App: React.FC = () => {
     }
   };
 
-  const parsed = useMemo(() => parseQuizInput(csvText), [csvText]);
+  const parsed = useMemo(
+    () => parseQuizInput(csvText, aspectRatio),
+    [csvText, aspectRatio],
+  );
   const [topicOverrides, setTopicOverrides] = useState<Record<string, QuestionTopic>>({});
 
   const questionsWithTopics = useMemo(
@@ -299,6 +309,7 @@ export const App: React.FC = () => {
       : applyBatchPlaceholders(outroText, firstBatch);
 
     return buildPreviewVideoProps({
+      aspectRatio,
       templateId,
       titleText: previewTitle,
       brandName,
@@ -314,6 +325,7 @@ export const App: React.FC = () => {
       voicePresets,
     });
   }, [
+    aspectRatio,
     templateId,
     titleText,
     brandName,
@@ -483,6 +495,7 @@ export const App: React.FC = () => {
         ? p.countdownSeconds
         : DEFAULT_COUNTDOWN_SECONDS,
     );
+    setAspectRatio(p.aspectRatio === "16:9" ? "16:9" : DEFAULT_ASPECT_RATIO);
     setBrandLogoSrc(p.brandLogoSrc);
     setBrandName(p.brandName);
     setIntroText(p.introText);
@@ -516,6 +529,7 @@ export const App: React.FC = () => {
         outro: {...voicePresets.outro},
       },
       countdownSeconds,
+      aspectRatio,
       brandLogoSrc,
       brandName,
       introText,
@@ -544,6 +558,22 @@ export const App: React.FC = () => {
     setStatusMessage("Profile delete हो गई।");
   };
 
+  const handleSelectTopicImage = async () => {
+    setErrorMessage(null);
+    const result = await window.remotionElectron.selectThumbnailImage();
+    if (result.canceled) return;
+    if (result.error || !result.dataUrl) {
+      setErrorMessage(result.error ?? "Topic image नहीं खुली।");
+      return;
+    }
+    setTopicImageSrc(result.dataUrl);
+    const base = result.filePath
+      ? result.filePath.split(/[\\/]/).pop() ?? "topic-image"
+      : "topic-image";
+    setTopicImageName(base);
+    setStatusMessage(`✓ Thumbnail topic image चुनी गई: ${base}`);
+  };
+
   const handleThumbnailClick = async () => {
     setErrorMessage(null);
     const firstBatch = batches[0] ?? {
@@ -562,15 +592,18 @@ export const App: React.FC = () => {
       return;
     }
 
+    const dims = getDimensionsForAspectRatio(aspectRatio);
     setIsRenderingThumbnail(true);
-    setStatusMessage("1080×1920 Thumbnail PNG बन रहा है...");
+    setStatusMessage(`${dims.width}×${dims.height} Thumbnail PNG बन रहा है...`);
     try {
       const result = await window.remotionElectron.renderThumbnail({
         outputPath: dialogResult.outputPath,
+        aspectRatio,
         templateId,
         titleText: resolvedTitle,
         brandName,
         brandLogoSrc,
+        topicImageSrc,
         partLabel: isMultiBatch
           ? `PART ${firstBatch.partNumber} / ${firstBatch.totalParts}`
           : undefined,
@@ -647,6 +680,7 @@ export const App: React.FC = () => {
 
           const result = await window.remotionElectron.renderVideo({
             outputPath: targetPath,
+            aspectRatio,
             templateId,
             titleText: batchTitle,
             brandName,
@@ -688,10 +722,12 @@ export const App: React.FC = () => {
             const thumbPath = result.outputPath.replace(/\.mp4$/i, "") + ".png";
             await window.remotionElectron.renderThumbnail({
               outputPath: thumbPath,
+              aspectRatio,
               templateId,
               titleText: batchTitle,
               brandName,
               brandLogoSrc,
+              topicImageSrc,
               partLabel: `PART ${batch.partNumber} / ${batch.totalParts}`,
               questionCount: batch.questions.length,
               skipReveal: true,
@@ -729,7 +765,7 @@ export const App: React.FC = () => {
     }
 
     // Single video export
-    const dialogResult = await window.remotionElectron.selectRenderOutput();
+    const dialogResult = await window.remotionElectron.selectRenderOutput(aspectRatio);
     if (dialogResult.canceled || !dialogResult.outputPath) {
       return;
     }
@@ -761,6 +797,7 @@ export const App: React.FC = () => {
 
       const result = await window.remotionElectron.renderVideo({
         outputPath: dialogResult.outputPath,
+        aspectRatio,
         templateId,
         titleText: resolvedTitle,
         brandName,
@@ -820,7 +857,7 @@ export const App: React.FC = () => {
               GK Quiz Video Maker
             </h1>
             <span className="rounded-full bg-amber-500/20 border border-amber-400/40 px-2.5 py-0.5 text-xs font-bold text-amber-300">
-              v0.9.1
+              v0.10.0
             </span>
           </div>
           <p className="text-xs text-slate-400 mt-0.5">
@@ -829,8 +866,24 @@ export const App: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-2 text-xs text-slate-300">
+          <div className="flex items-center rounded-lg bg-slate-950 border border-slate-700 p-0.5">
+            {ASPECT_RATIO_OPTIONS.map((opt) => (
+              <button
+                key={opt.value}
+                type="button"
+                onClick={() => setAspectRatio(opt.value)}
+                className={`rounded-md px-2.5 py-1 text-[11px] font-bold cursor-pointer ${
+                  aspectRatio === opt.value
+                    ? "bg-amber-500 text-slate-950"
+                    : "text-slate-300 hover:text-white"
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
           <span className="rounded-lg bg-slate-800 border border-slate-700 px-2.5 py-1 font-semibold">
-            1080 × 1920
+            {aspectRatio === "16:9" ? "1920 × 1080" : "1080 × 1920"}
           </span>
           <span className="rounded-lg bg-slate-800 border border-slate-700 px-2.5 py-1 font-semibold">
             सवाल: {parsed.questions.length}
@@ -1888,7 +1941,9 @@ export const App: React.FC = () => {
                     : "Video बन रही है..."
                   : isMultiBatch
                     ? `${batches.length} Videos बनाएँ (Folder चुनें)`
-                    : "9:16 Shorts Video बनाएँ (Save MP4)"}
+                    : aspectRatio === "16:9"
+                      ? "16:9 Long Video बनाएँ (Save MP4)"
+                      : "9:16 Shorts Video बनाएँ (Save MP4)"}
               </button>
               <button
                 type="button"
@@ -1908,6 +1963,44 @@ export const App: React.FC = () => {
                   {isCancelling ? "रोक रहे हैं..." : "Cancel"}
                 </button>
               ) : null}
+            </div>
+
+            {/* Thumbnail Topic Image (PNG/JPG/WebP) */}
+            <div className="flex flex-wrap items-center gap-2.5 rounded-xl bg-slate-950/70 border border-slate-800 px-3 py-2 text-xs">
+              <button
+                type="button"
+                onClick={handleSelectTopicImage}
+                className="rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-sky-300 font-semibold px-3 py-1.5 cursor-pointer shrink-0"
+              >
+                {topicImageSrc ? "Topic Image बदलें" : "Thumbnail Topic Image चुनें"}
+              </button>
+              {topicImageSrc ? (
+                <>
+                  {/* eslint-disable-next-line @remotion/warn-native-media-tag */}
+                  <img
+                    src={topicImageSrc}
+                    alt="Topic preview"
+                    className="w-12 h-12 rounded-lg object-cover border border-amber-400/50 shrink-0"
+                  />
+                  <span className="text-emerald-300 truncate max-w-[200px]">
+                    {topicImageName || "Topic image चुनी गई"}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTopicImageSrc(null);
+                      setTopicImageName(null);
+                    }}
+                    className="rounded-lg bg-rose-950/70 hover:bg-rose-900 border border-rose-500/40 text-rose-200 font-semibold px-2.5 py-1 text-[11px] cursor-pointer ml-auto"
+                  >
+                    हटाएँ
+                  </button>
+                </>
+              ) : (
+                <span className="text-[11px] text-slate-400">
+                  PNG/JPG/WebP (वैकल्पिक — {aspectRatio === "16:9" ? "दाईं तरफ़" : "title के ऊपर"} दिखेगी; न चुनें तो पहले जैसा thumbnail)
+                </span>
+              )}
             </div>
 
             <div className="flex items-center justify-between text-xs gap-2">
@@ -1977,22 +2070,30 @@ export const App: React.FC = () => {
         <aside className="w-[368px] shrink-0 border-l border-slate-800 bg-slate-900/60 px-5 py-4 flex flex-col items-center gap-3 overflow-y-auto">
           <div className="w-full flex items-center justify-between">
             <h2 className="text-sm font-bold text-white">Live Animated Preview</h2>
-            <span className="text-[11px] text-amber-300 font-semibold">9:16 Shorts</span>
+            <span className="text-[11px] text-amber-300 font-semibold">
+              {aspectRatio === "16:9" ? "16:9 Long" : "9:16 Shorts"}
+            </span>
           </div>
 
-          <div className="w-[300px] rounded-2xl overflow-hidden border-2 border-slate-700 shadow-2xl bg-black">
+          <div
+            className={`${
+              aspectRatio === "16:9" ? "w-[330px]" : "w-[300px]"
+            } rounded-2xl overflow-hidden border-2 border-slate-700 shadow-2xl bg-black`}
+          >
             <Player
+              key={aspectRatio}
               ref={playerRef}
               component={QuizVideo}
               inputProps={previewProps}
               durationInFrames={previewProps.totalDurationFrames}
               fps={previewProps.fps}
-              compositionWidth={1080}
-              compositionHeight={1920}
-              style={{
-                width: 300,
-                height: 533,
-              }}
+              compositionWidth={aspectRatio === "16:9" ? 1920 : 1080}
+              compositionHeight={aspectRatio === "16:9" ? 1080 : 1920}
+              style={
+                aspectRatio === "16:9"
+                  ? {width: 330, height: 186}
+                  : {width: 300, height: 533}
+              }
               controls
               loop
               clickToPlay

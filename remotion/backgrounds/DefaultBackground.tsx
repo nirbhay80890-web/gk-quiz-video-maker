@@ -14,23 +14,28 @@ const ORBS = [
  */
 export const DefaultBackground: React.FC = () => {
   const frame = useCurrentFrame();
-  const {fps} = useVideoConfig();
+  const {fps, width, height} = useVideoConfig();
   const t = frame / fps;
+  const isLandscape = width > height;
 
   const waveOffset = Math.sin(t * 0.7) * 38;
+  const vbW = isLandscape ? 1920 : 1080;
+  const vbH = isLandscape ? 1080 : 1920;
 
   return (
     <AbsoluteFill style={{overflow: "hidden", pointerEvents: "none"}}>
       <svg
-        width="1080"
-        height="1920"
-        viewBox="0 0 1080 1920"
+        width={vbW}
+        height={vbH}
+        viewBox={`0 0 ${vbW} ${vbH}`}
         preserveAspectRatio="xMidYMid slice"
         style={{display: "block", width: "100%", height: "100%"}}
       >
         {ORBS.map((orb, idx) => {
-          const cx = orb.x + Math.sin(t * 0.55 + orb.phase) * orb.speedX * 2.5;
-          const cy = orb.y + Math.cos(t * 0.45 + orb.phase) * orb.speedY * 2.5;
+          const baseX = isLandscape ? (orb.x / 1080) * 1920 : orb.x;
+          const baseY = isLandscape ? (orb.y / 1920) * 1080 : orb.y;
+          const cx = baseX + Math.sin(t * 0.55 + orb.phase) * orb.speedX * 2.5;
+          const cy = baseY + Math.cos(t * 0.45 + orb.phase) * orb.speedY * 2.5;
           return (
             <circle
               key={`orb-${idx}`}
@@ -44,14 +49,22 @@ export const DefaultBackground: React.FC = () => {
         })}
 
         <path
-          d={`M-60 ${1560 + waveOffset} Q270 ${1490 - waveOffset} 540 ${1560 + waveOffset} T1140 ${1560 + waveOffset}`}
+          d={
+            isLandscape
+              ? `M-60 ${890 + waveOffset} Q480 ${820 - waveOffset} 960 ${890 + waveOffset} T1980 ${890 + waveOffset}`
+              : `M-60 ${1560 + waveOffset} Q270 ${1490 - waveOffset} 540 ${1560 + waveOffset} T1140 ${1560 + waveOffset}`
+          }
           fill="none"
           stroke="#cbd5e1"
           strokeWidth="4"
           opacity="0.14"
         />
         <path
-          d={`M-60 ${1640 - waveOffset * 0.8} Q270 ${1705 + waveOffset * 0.8} 540 ${1640 - waveOffset * 0.8} T1140 ${1640 - waveOffset * 0.8}`}
+          d={
+            isLandscape
+              ? `M-60 ${950 - waveOffset * 0.8} Q480 ${1010 + waveOffset * 0.8} 960 ${950 - waveOffset * 0.8} T1980 ${950 - waveOffset * 0.8}`
+              : `M-60 ${1640 - waveOffset * 0.8} Q270 ${1705 + waveOffset * 0.8} 540 ${1640 - waveOffset * 0.8} T1140 ${1640 - waveOffset * 0.8}`
+          }
           fill="none"
           stroke="#94a3b8"
           strokeWidth="3"

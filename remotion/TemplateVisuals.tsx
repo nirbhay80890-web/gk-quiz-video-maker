@@ -8,8 +8,9 @@ import type {QuizTemplate} from "./templates";
  */
 export const TemplateBackground: React.FC<{template: QuizTemplate}> = ({template}) => {
   const frame = useCurrentFrame();
-  const {fps} = useVideoConfig();
+  const {fps, width, height} = useVideoConfig();
   const t = frame / fps;
+  const isLandscape = width > height;
 
   switch (template.id) {
     case "tv-quiz-show": {
@@ -92,7 +93,7 @@ export const TemplateBackground: React.FC<{template: QuizTemplate}> = ({template
           />
           {Array.from({length: 14}).map((_, i) => {
             const x = ((i * 89 + 45) % 1000) + Math.sin(t * 0.6 + i) * 14;
-            const y = (((i * 151 - frame * (0.4 + (i % 3) * 0.2)) % 1920) + 1920) % 1920;
+            const y = (((i * 151 - frame * (0.4 + (i % 3) * 0.2)) % height) + height) % height;
             return (
               <div
                 key={i}
@@ -199,16 +200,56 @@ export const TemplateBackground: React.FC<{template: QuizTemplate}> = ({template
           />
           {/* Faint classroom notebook/chalk doodles */}
           <svg
-            width="1080"
-            height="1920"
-            viewBox="0 0 1080 1920"
+            width={width}
+            height={height}
+            viewBox={`0 0 ${width} ${height}`}
             style={{position: "absolute", inset: 0, opacity: 0.12}}
           >
-            <circle cx="930" cy="220" r="68" fill="none" stroke="#fef08a" strokeWidth="4" strokeDasharray="10 8" />
-            <polygon points="100,1480 165,1370 230,1480" fill="none" stroke="#ffffff" strokeWidth="4" />
-            <path d="M840 1440 Q910 1380 980 1440 T1060 1440" fill="none" stroke="#86efac" strokeWidth="4" />
-            <line x1="60" y1="1540" x2="1020" y2="1540" stroke="#ffffff" strokeWidth="2" strokeDasharray="6 10" />
-            <text x="905" y="232" fill="#fef08a" fontSize="34" fontFamily="Kalam, sans-serif">
+            <circle
+              cx={isLandscape ? 1740 : 930}
+              cy={isLandscape ? 180 : 220}
+              r="68"
+              fill="none"
+              stroke="#fef08a"
+              strokeWidth="4"
+              strokeDasharray="10 8"
+            />
+            <polygon
+              points={
+                isLandscape
+                  ? "110,950 175,840 240,950"
+                  : "100,1480 165,1370 230,1480"
+              }
+              fill="none"
+              stroke="#ffffff"
+              strokeWidth="4"
+            />
+            <path
+              d={
+                isLandscape
+                  ? "M1540 940 Q1610 880 1680 940 T1820 940"
+                  : "M840 1440 Q910 1380 980 1440 T1060 1440"
+              }
+              fill="none"
+              stroke="#86efac"
+              strokeWidth="4"
+            />
+            <line
+              x1="60"
+              y1={isLandscape ? 985 : 1540}
+              x2={width - 60}
+              y2={isLandscape ? 985 : 1540}
+              stroke="#ffffff"
+              strokeWidth="2"
+              strokeDasharray="6 10"
+            />
+            <text
+              x={isLandscape ? 1715 : 905}
+              y={isLandscape ? 192 : 232}
+              fill="#fef08a"
+              fontSize="34"
+              fontFamily="Kalam, sans-serif"
+            >
               Q?
             </text>
           </svg>
@@ -391,24 +432,36 @@ export const TemplateBackground: React.FC<{template: QuizTemplate}> = ({template
         >
           {/* Flowing Saffron top ribbon */}
           <svg
-            width="1080"
-            height="1920"
-            viewBox="0 0 1080 1920"
+            width={width}
+            height={height}
+            viewBox={`0 0 ${width} ${height}`}
             style={{position: "absolute", inset: 0}}
           >
             <path
-              d={`M0,0 L1080,0 L1080,${300 + wave} Q540,${460 - wave} 0,${310 + wave * 0.6} Z`}
+              d={
+                isLandscape
+                  ? `M0,0 L${width},0 L${width},${155 + wave * 0.7} Q${width / 2},${250 - wave * 0.7} 0,${165 + wave * 0.5} Z`
+                  : `M0,0 L1080,0 L1080,${300 + wave} Q540,${460 - wave} 0,${310 + wave * 0.6} Z`
+              }
               fill="url(#saffronGrad)"
               opacity="0.9"
             />
             <path
-              d={`M0,${330 + wave * 0.6} Q540,${480 - wave} 1080,${320 + wave} L1080,${345 + wave} Q540,${505 - wave} 0,${355 + wave * 0.6} Z`}
+              d={
+                isLandscape
+                  ? `M0,${180 + wave * 0.5} Q${width / 2},${265 - wave * 0.7} ${width},${170 + wave * 0.7} L${width},${190 + wave * 0.7} Q${width / 2},${285 - wave * 0.7} 0,${200 + wave * 0.5} Z`
+                  : `M0,${330 + wave * 0.6} Q540,${480 - wave} 1080,${320 + wave} L1080,${345 + wave} Q540,${505 - wave} 0,${355 + wave * 0.6} Z`
+              }
               fill="#f59e0b"
               opacity="0.28"
             />
             {/* Flowing India Green bottom ribbon */}
             <path
-              d={`M0,${1490 - wave * 0.5} Q540,${1360 + wave} 1080,${1470 - wave * 0.8} L1080,1920 L0,1920 Z`}
+              d={
+                isLandscape
+                  ? `M0,${height - 170 - wave * 0.4} Q${width / 2},${height - 255 + wave * 0.6} ${width},${height - 180 - wave * 0.5} L${width},${height} L0,${height} Z`
+                  : `M0,${1490 - wave * 0.5} Q540,${1360 + wave} 1080,${1470 - wave * 0.8} L1080,1920 L0,1920 Z`
+              }
               fill="url(#greenGrad)"
               opacity="0.88"
             />
@@ -480,8 +533,8 @@ export const TemplateBackground: React.FC<{template: QuizTemplate}> = ({template
         >
           {/* Twinkling starfield */}
           {Array.from({length: 44}).map((_, i) => {
-            const x = (i * 197 + 31) % 1080;
-            const y = (i * 313 + 57) % 1920;
+            const x = (i * 197 + 31) % width;
+            const y = (i * 313 + 57) % height;
             const sz = 2 + (i % 4) * 1.6;
             const twinkle = 0.35 + 0.65 * Math.abs(Math.sin(t * (1.1 + (i % 5) * 0.35) + i));
             return (

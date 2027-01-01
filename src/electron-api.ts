@@ -1,5 +1,6 @@
 import type {BgMusicTrackId} from "../remotion/music";
 import type {
+  AspectRatio,
   CountdownSeconds,
   QuizQuestionInput,
   TemplateId,
@@ -12,6 +13,7 @@ export const RENDER_THUMBNAIL_CHANNEL = "remotion-electron:render-thumbnail";
 export const RENDER_PROGRESS_CHANNEL = "remotion-electron:render-progress";
 export const SELECT_RENDER_OUTPUT_CHANNEL = "remotion-electron:select-render-output";
 export const SELECT_THUMBNAIL_OUTPUT_CHANNEL = "remotion-electron:select-thumbnail-output";
+export const SELECT_THUMBNAIL_IMAGE_CHANNEL = "remotion-electron:select-thumbnail-image";
 export const SELECT_OUTPUT_FOLDER_CHANNEL = "remotion-electron:select-output-folder";
 export const CANCEL_RENDER_CHANNEL = "remotion-electron:cancel-render";
 export const SELECT_CSV_FILE_CHANNEL = "remotion-electron:select-csv-file";
@@ -23,6 +25,7 @@ export const RENDER_CANCELLED_MESSAGE = "वीडियो बनाना र�
 
 export type RenderRequest = {
   outputPath: string;
+  aspectRatio?: AspectRatio;
   templateId: TemplateId;
   titleText: string;
   brandName: string;
@@ -49,10 +52,12 @@ export type RenderRequest = {
 
 export type ThumbnailRequest = {
   outputPath: string;
+  aspectRatio?: AspectRatio;
   templateId: TemplateId;
   titleText: string;
   brandName: string;
   brandLogoSrc: string;
+  topicImageSrc?: string | null;
   partLabel?: string;
   questionCount?: number;
   skipReveal?: boolean;
@@ -123,8 +128,9 @@ export type RenderUpdate =
     };
 
 export type RemotionElectronApi = {
-  selectRenderOutput: () => Promise<SaveDialogResult>;
+  selectRenderOutput: (aspectRatio?: AspectRatio) => Promise<SaveDialogResult>;
   selectThumbnailOutput: (defaultName?: string) => Promise<SaveDialogResult>;
+  selectThumbnailImage: () => Promise<OpenLogoResult>;
   selectOutputFolder: () => Promise<SelectFolderResult>;
   selectCsvFile: () => Promise<OpenCsvResult>;
   saveSampleCsv: (content: string) => Promise<SaveDialogResult>;

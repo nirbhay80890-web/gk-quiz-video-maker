@@ -211,3 +211,124 @@ export function checkQuestionFitOnVertical(
     shrunkOptions: optionFontSize < 52,
   };
 }
+
+/**
+ * Dedicated 16:9 (1920x1080) layout constants for long-form YouTube quiz videos.
+ * Separate from VERTICAL_LAYOUT so 9:16 Shorts output never changes.
+ */
+export const HORIZONTAL_LAYOUT = {
+  width: 1920,
+  height: 1080,
+  paddingTop: 34,
+  paddingLeft: 64,
+  paddingRight: 64,
+  paddingBottom: 34,
+  brandBarHeight: 74,
+  sectionGap: 18,
+  optionGapX: 24,
+  optionGapY: 16,
+  optionMinHeight: 112,
+  questionCardPaddingX: 40,
+  questionCardPaddingY: 22,
+  optionPaddingX: 26,
+  optionPaddingY: 16,
+  optionBadgeSize: 58,
+  optionBadgeGap: 18,
+  timerSlotHeight: 192,
+  introLogoSize: 280,
+} as const;
+
+export const HORIZONTAL_SAFE_WIDTH =
+  HORIZONTAL_LAYOUT.width -
+  HORIZONTAL_LAYOUT.paddingLeft -
+  HORIZONTAL_LAYOUT.paddingRight; // 1792
+
+export const HORIZONTAL_SAFE_HEIGHT =
+  HORIZONTAL_LAYOUT.height -
+  HORIZONTAL_LAYOUT.paddingTop -
+  HORIZONTAL_LAYOUT.paddingBottom; // 1012
+
+export function getHorizontalQuestionFontSize(text: string): number {
+  const len = text.trim().length;
+  if (len <= 55) return 58;
+  if (len <= 95) return 50;
+  if (len <= 140) return 44;
+  if (len <= 195) return 38;
+  if (len <= 265) return 33;
+  if (len <= 340) return 28;
+  return 24;
+}
+
+export function getHorizontalOptionFontSize(options: string[]): number {
+  const maxLen = Math.max(...options.map((o) => o.trim().length));
+  if (maxLen <= 14) return 46;
+  if (maxLen <= 24) return 40;
+  if (maxLen <= 38) return 34;
+  if (maxLen <= 56) return 29;
+  if (maxLen <= 80) return 25;
+  return 22;
+}
+
+export function checkQuestionFitOnHorizontal(
+  question: string,
+  options: [string, string, string, string],
+): QuestionFitCheck {
+  const questionFontSize = getHorizontalQuestionFontSize(question);
+  const questionLineHeight = getQuestionLineHeight(questionFontSize);
+  const optionFontSize = getHorizontalOptionFontSize(options);
+
+  const singleColWidth = (HORIZONTAL_SAFE_WIDTH - HORIZONTAL_LAYOUT.optionGapX) / 2;
+  const optionTextWidth =
+    singleColWidth -
+    HORIZONTAL_LAYOUT.optionPaddingX * 2 -
+    HORIZONTAL_LAYOUT.optionBadgeSize -
+    HORIZONTAL_LAYOUT.optionBadgeGap -
+    18;
+
+  const row1Lines = Math.max(
+    estimateWrappedLineCount(options[0], optionFontSize, optionTextWidth),
+    estimateWrappedLineCount(options[1], optionFontSize, optionTextWidth),
+  );
+  const row2Lines = Math.max(
+    estimateWrappedLineCount(options[2], optionFontSize, optionTextWidth),
+    estimateWrappedLineCount(options[3], optionFontSize, optionTextWidth),
+  );
+
+  const row1H = Math.max(
+    HORIZONTAL_LAYOUT.optionMinHeight,
+    row1Lines * optionFontSize * 1.24 + HORIZONTAL_LAYOUT.optionPaddingY * 2 + 8,
+  );
+  const row2H = Math.max(
+    HORIZONTAL_LAYOUT.optionMinHeight,
+    row2Lines * optionFontSize * 1.24 + HORIZONTAL_LAYOUT.optionPaddingY * 2 + 8,
+  );
+  const totalOptionHeight = row1H + HORIZONTAL_LAYOUT.optionGapY + row2H;
+
+  const availableHeight =
+    HORIZONTAL_SAFE_HEIGHT -
+    HORIZONTAL_LAYOUT.brandBarHeight -
+    HORIZONTAL_LAYOUT.timerSlotHeight -
+    HORIZONTAL_LAYOUT.sectionGap * 3;
+  const maxQuestionCardHeight = Math.max(170, availableHeight - totalOptionHeight - 16);
+
+  const questionTextWidth =
+    HORIZONTAL_SAFE_WIDTH - HORIZONTAL_LAYOUT.questionCardPaddingX * 2 - 12;
+  const questionLines = estimateWrappedLineCount(
+    question,
+    questionFontSize,
+    questionTextWidth,
+  );
+  const questionCardHeight =
+    questionLines * questionFontSize * questionLineHeight +
+    HORIZONTAL_LAYOUT.questionCardPaddingY * 2 +
+    8;
+
+  return {
+    questionFontSize,
+    questionLines,
+    optionFontSize,
+    questionMightOverflow:
+      questionCardHeight > maxQuestionCardHeight || row1Lines > 3 || row2Lines > 3,
+    shrunkOptions: optionFontSize < 34,
+  };
+}
