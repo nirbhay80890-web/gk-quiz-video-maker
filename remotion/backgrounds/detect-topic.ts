@@ -1,12 +1,12 @@
 import type {QuestionTopic} from "./types";
 
-// Hindi river / water-body terms matched directly on question text only (never answer/options).
+// Hindi river / water-body terms matched as whole words only (never answer/options).
 const RIVER_HINDI_TERMS = [
-  "नदी",
+  "सहायक नदी",
   "नदियों",
   "नदियाँ",
   "नदिया",
-  "सहायक नदी",
+  "नदी",
   "गंगा",
   "यमुना",
   "ब्रह्मपुत्र",
@@ -47,10 +47,24 @@ const RIVER_HINDI_TERMS = [
   "झील",
   "सरोवर",
   "तालाब",
+  "सोन",
+  "व्यास",
+  "रावी",
+  "घाट",
+  "कृष्णा",
 ];
 
-// Standalone Hindi words that could otherwise match inside unrelated words (e.g., सोना).
-const RIVER_HINDI_EXACT_RE = /(?:^|[\s,।?!()\-–—])(सोन|व्यास|रावी|घाट|कृष्णा)(?=$|[\s,।?!()\-–—])/u;
+const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+// Whole-word match so substrings like गंगाधर or पद्मासन never trigger the river background.
+const RIVER_HINDI_WORD_RE = new RegExp(
+  `(?:^|[\\s,।?!()\\[\\]"'“”‘’:/;.\\-–—])(${RIVER_HINDI_TERMS.map(escapeRegex).join("|")})(?=$|[\\s,।?!()\\[\\]"'“”‘’:/;.\\-–—])`,
+  "u",
+);
+
+// Non-river phrases containing river words that should remain default unless another river word appears.
+const RIVER_FALSE_POSITIVE_RE =
+  /(पी\.?\s*वी\.?\s*सिंधु|सिंधु\s+घाटी(?:\s+सभ्यता)?|संगम\s+साहित्य|p\.?\s*v\.?\s*sindhu|indus\s+valley(?:\s+civilization)?|sangam\s+literature)/giu;
 
 // English / Hinglish terms with ASCII word boundaries.
 const RIVER_ENGLISH_RE =
@@ -63,13 +77,10 @@ export function detectQuestionTopic(questionText: string): QuestionTopic {
   const clean = questionText.trim();
   if (!clean) return "default";
 
-  for (const term of RIVER_HINDI_TERMS) {
-    if (clean.includes(term)) {
-      return "river";
-    }
-  }
+  const sanitized = clean.replace(RIVER_FALSE_POSITIVE_RE, " ").trim();
+  if (!sanitized) return "default";
 
-  if (RIVER_HINDI_EXACT_RE.test(clean) || RIVER_ENGLISH_RE.test(clean)) {
+  if (RIVER_HINDI_WORD_RE.test(sanitized) || RIVER_ENGLISH_RE.test(sanitized)) {
     return "river";
   }
 
