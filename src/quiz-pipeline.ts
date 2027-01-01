@@ -17,9 +17,11 @@ import {
   type BgMusicTrackId,
 } from "../remotion/music";
 import {
+  DEFAULT_COUNTDOWN_SECONDS,
   DEFAULT_TEMPLATE_ID,
   DEFAULT_VOICE_PRESETS,
   type AudioClipTiming,
+  type CountdownSeconds,
   type OptionLetter,
   type PartProsody,
   type PreparedCardSection,
@@ -53,7 +55,6 @@ const GAP_AFTER_QNUM_SEC = 0.06;
 const GAP_AFTER_QUESTION_SEC = 0.08;
 const GAP_BETWEEN_OPTIONS_SEC = 0.05;
 const GAP_BEFORE_COUNTDOWN_SEC = 0.08;
-const COUNTDOWN_SEC = 3;
 const DING_LEAD_IN_SEC = 0.2; // ding plays slightly BEFORE "सही जवाब है..."
 const HOLD_AFTER_NORMAL_ANSWER_SEC = 0.26;
 const HOLD_AFTER_LAST_ANSWER_SEC = 1.1; // brisk hold before outro / end
@@ -152,6 +153,7 @@ export async function prepareQuizVideoJob({
   projectRoot,
   readOptions = true,
   speakQuestionNumber = false,
+  countdownSeconds = DEFAULT_COUNTDOWN_SECONDS,
   showExplanation = false,
   customIntroAudioPath = null,
   customOutroAudioPath = null,
@@ -177,6 +179,7 @@ export async function prepareQuizVideoJob({
   projectRoot: string;
   readOptions?: boolean;
   speakQuestionNumber?: boolean;
+  countdownSeconds?: CountdownSeconds;
   showExplanation?: boolean;
   customIntroAudioPath?: string | null;
   customOutroAudioPath?: string | null;
@@ -196,6 +199,10 @@ export async function prepareQuizVideoJob({
   usedSilentFallback: boolean;
   cleanup: () => Promise<void>;
 }> {
+  const safeCountdownSec: CountdownSeconds =
+    countdownSeconds === 5 || countdownSeconds === 10
+      ? countdownSeconds
+      : DEFAULT_COUNTDOWN_SECONDS;
   const workDir = await mkdtemp(path.join(os.tmpdir(), "gk-quiz-job-"));
   const serveDir = path.join(workDir, "audio");
   await mkdir(serveDir, {recursive: true});
@@ -444,9 +451,9 @@ export async function prepareQuizVideoJob({
         relCursor += toFrames(GAP_BEFORE_COUNTDOWN_SEC);
       }
 
-      // 4. 3-second big circular countdown
+      // 4. Configurable big circular countdown (3, 5, or 10 sec)
       const countdownStartFrame = relCursor;
-      const countdownDurationFrames = COUNTDOWN_SEC * FPS;
+      const countdownDurationFrames = safeCountdownSec * FPS;
       relCursor += countdownDurationFrames;
 
       // 5. Ding FIRST, then excited "सही जवाब है... [जवाब]!"

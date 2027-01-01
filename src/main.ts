@@ -7,6 +7,7 @@ import {
   type IpcMainInvokeEvent,
 } from "electron";
 import {spawn} from "node:child_process";
+import {existsSync} from "node:fs";
 import {readFile, stat, writeFile} from "node:fs/promises";
 import path from "node:path";
 import {makeCancelSignal} from "@remotion/renderer";
@@ -15,6 +16,7 @@ import {
   OPEN_PATH_CHANNEL,
   RENDER_CANCELLED_MESSAGE,
   RENDER_PROGRESS_CHANNEL,
+  RENDER_THUMBNAIL_CHANNEL,
   RENDER_VIDEO_CHANNEL,
   SAVE_SAMPLE_CSV_CHANNEL,
   SELECT_CSV_FILE_CHANNEL,
@@ -22,15 +24,31 @@ import {
   SELECT_MUSIC_FILE_CHANNEL,
   SELECT_OUTPUT_FOLDER_CHANNEL,
   SELECT_RENDER_OUTPUT_CHANNEL,
+  SELECT_THUMBNAIL_OUTPUT_CHANNEL,
   type RenderRequest,
   type RenderResult,
   type RenderUpdate,
+  type ThumbnailRequest,
 } from "./electron-api";
 import {
   getIntegrationRenderOutputPath,
   runIntegrationRenderTest,
 } from "./integration-render-test-mode";
-import {renderVideo} from "./render-video";
+import {renderThumbnail, renderVideo} from "./render-video";
+
+function ensureUniqueOutputPath(filePath: string): string {
+  if (!existsSync(filePath)) return filePath;
+  const dir = path.dirname(filePath);
+  const ext = path.extname(filePath);
+  const base = path.basename(filePath, ext);
+  let counter = 2;
+  let candidate = path.join(dir, `${base}-${counter}${ext}`);
+  while (existsSync(candidate)) {
+    counter += 1;
+    candidate = path.join(dir, `${base}-${counter}${ext}`);
+  }
+  return candidate;
+}
 
 function handleSquirrelEvent(): boolean {
   if (process.platform !== "win32") {
@@ -375,6 +393,79 @@ ipcMain.handle(SELECT_OUTPUT_FOLDER_CHANNEL, async (event: IpcMainInvokeEvent) =
   return {canceled: false, folderPath: result.filePaths[0]};
 });
 
+ipcMain.handle(
+  SELECT_THUMBNAIL_OUTPUT_CHANNEL,
+  async (event: IpcMainInvokeEvent, defaultName?: string) => {
+    assertTrustedSender(event);
+
+    const safeFileName =
+      typeof defaultName === "string" && defaultName.trim()
+        ? path.basename(defaultName.trim())
+        : `gk-quiz-thumbnail-${Date.now()}.png`;
+    const finalName = safeFileName.toLowerCase().endsWith(".png")
+      ? safeFileName
+      : `${safeFileName}.png`;
+
+    const options = {
+      title: "Thumbnail PNG कहाँ Save करें",
+      defaultPath: path.join(app.getPath("downloads"), finalName),
+      filters: [{name: "PNG image", extensions: ["png"]}],
+      properties: ["showOverwriteConfirmation"] as (
+        | "showOverwriteConfirmation"
+        | "showHiddenFiles"
+        | "createDirectory"
+        | "treatPackageAsDirectory"
+        | "dontAddToRecent"
+      )[],
+    };
+    const result = mainWindow
+      ? await dialog.showSaveDialog(mainWindow, options)
+      : await dialog.showSaveDialog(options);
+
+    return {
+      canceled: result.canceled,
+      outputPath: result.filePath ?? null,
+    };
+  },
+);
+
+ipcMain.handle(
+  RENDER_THUMBNAIL_CHANNEL,
+  async (event: IpcMainInvokeEvent, input: ThumbnailRequest) => {
+    assertTrustedSender(event);
+
+    if (activeRender) {
+      throw new Error("एक video पहले से बन रही है।");
+    }
+
+    if (!path.isAbsolute(input.outputPath)) {
+      throw new Error("Output path must be absolute.");
+    }
+
+    const targetPath = input.avoidOverwrite
+      ? ensureUniqueOutputPath(input.outputPath)
+      : input.outputPath;
+
+    const result = await renderThumbnail({
+      isPackaged: app.isPackaged,
+      outputPath: targetPath,
+      projectRoot: app.getAppPath(),
+      templateId: input.templateId,
+      titleText: input.titleText,
+      brandName: input.brandName,
+      brandLogoSrc: input.brandLogoSrc,
+      partLabel: input.partLabel,
+      questionCount: input.questionCount,
+      onUpdate: sendRenderUpdate,
+    });
+
+    if (!input.skipReveal) {
+      shell.showItemInFolder(result.outputPath);
+    }
+    return result;
+  },
+);
+
 ipcMain.handle(OPEN_PATH_CHANNEL, async (event: IpcMainInvokeEvent, targetPath: string) => {
   assertTrustedSender(event);
   if (typeof targetPath === "string" && path.isAbsolute(targetPath)) {
@@ -395,12 +486,16 @@ ipcMain.handle(
       throw new Error("Output path must be absolute.");
     }
 
+    const targetOutputPath = input.avoidOverwrite
+      ? ensureUniqueOutputPath(input.outputPath)
+      : input.outputPath;
+
     setWindowProgressBar(INDETERMINATE_PROGRESS_BAR);
     const {cancel, cancelSignal} = makeCancelSignal();
     cancelActiveRender = cancel;
     activeRender = renderVideo({
       isPackaged: app.isPackaged,
-      outputPath: input.outputPath,
+      outputPath: targetOutputPath,
       projectRoot: app.getAppPath(),
       templateId: input.templateId,
       titleText: input.titleText,
@@ -411,6 +506,7 @@ ipcMain.handle(
       questions: input.questions,
       readOptions: input.readOptions ?? true,
       speakQuestionNumber: input.speakQuestionNumber ?? false,
+      countdownSeconds: input.countdownSeconds,
       showExplanation: input.showExplanation ?? false,
       voiceId: input.voiceId,
       customIntroAudioPath: input.customIntroAudioPath ?? null,

@@ -15,10 +15,13 @@ import {
 } from "../remotion/music";
 import {QUIZ_TEMPLATES} from "../remotion/templates";
 import {
+  COUNTDOWN_OPTIONS,
+  DEFAULT_COUNTDOWN_SECONDS,
   DEFAULT_TEMPLATE_ID,
   DEFAULT_VOICE_ID,
   DEFAULT_VOICE_PRESETS,
   VOICE_PRESETS_SCHEMA_VERSION,
+  type CountdownSeconds,
   type PartProsody,
   type QuizVideoProps,
   type TemplateId,
@@ -47,6 +50,12 @@ import {
   upsertProfile,
   type ChannelProfile,
 } from "./profiles";
+import {
+  clearQuestionHistory,
+  findDuplicateQuestions,
+  loadQuestionHistory,
+  recordQuestionsInHistory,
+} from "./question-history";
 import {shuffleQuestionOptions} from "./shuffle";
 
 type ProgressStage =
@@ -150,10 +159,15 @@ export const App: React.FC = () => {
   const [showVoiceSliders, setShowVoiceSliders] = useState(true);
   const [readOptions, setReadOptions] = useState(true);
   const [speakQuestionNumber, setSpeakQuestionNumber] = useState(false);
+  const [countdownSeconds, setCountdownSeconds] = useState<CountdownSeconds>(
+    DEFAULT_COUNTDOWN_SECONDS,
+  );
   const [showExplanation, setShowExplanation] = useState(false);
   const [shuffleOptions, setShuffleOptions] = useState(false);
   const [profiles, setProfiles] = useState<ChannelProfile[]>(loadProfiles);
   const [selectedProfileId, setSelectedProfileId] = useState<string>("");
+  const [questionHistory, setQuestionHistory] = useState<string[]>(loadQuestionHistory);
+  const [isRenderingThumbnail, setIsRenderingThumbnail] = useState(false);
 
   // v0.5.0: Music & Transition Sound
   const [bgMusicEnabled, setBgMusicEnabled] = useState(true);
@@ -211,6 +225,11 @@ export const App: React.FC = () => {
 
   const isMultiBatch = batchSplitEnabled && batches.length > 1;
 
+  const duplicateQuestions = useMemo(
+    () => findDuplicateQuestions(parsed.questions, questionHistory),
+    [parsed.questions, questionHistory],
+  );
+
   const batchPreviewPlan = useMemo(
     () =>
       batches.map((batch) => ({
@@ -267,6 +286,7 @@ export const App: React.FC = () => {
       questions: safeQuestions,
       readOptions,
       speakQuestionNumber,
+      countdownSeconds,
       showExplanation,
       bgMusicEnabled,
       voicePresets,
@@ -286,6 +306,7 @@ export const App: React.FC = () => {
     parsed.questions,
     readOptions,
     speakQuestionNumber,
+    countdownSeconds,
     showExplanation,
     bgMusicEnabled,
     voicePresets,
@@ -435,6 +456,11 @@ export const App: React.FC = () => {
       answer: {...p.voicePresets.answer},
       outro: {...p.voicePresets.outro},
     });
+    setCountdownSeconds(
+      p.countdownSeconds === 5 || p.countdownSeconds === 10
+        ? p.countdownSeconds
+        : DEFAULT_COUNTDOWN_SECONDS,
+    );
     setBrandLogoSrc(p.brandLogoSrc);
     setBrandName(p.brandName);
     setIntroText(p.introText);
@@ -467,6 +493,7 @@ export const App: React.FC = () => {
         answer: {...voicePresets.answer},
         outro: {...voicePresets.outro},
       },
+      countdownSeconds,
       brandLogoSrc,
       brandName,
       introText,
@@ -493,6 +520,48 @@ export const App: React.FC = () => {
     setProfiles(next);
     setSelectedProfileId("");
     setStatusMessage("Profile delete हो गई।");
+  };
+
+  const handleThumbnailClick = async () => {
+    setErrorMessage(null);
+    const firstBatch = batches[0] ?? {
+      partNumber: 1,
+      totalParts: 1,
+      startQuestionIndex: 1,
+      endQuestionIndex: parsed.questions.length,
+      questions: parsed.questions,
+    };
+    const resolvedTitle = buildBatchVideoTitle(titleText, firstBatch, appendPartToTitle);
+    const defaultFileName = isMultiBatch
+      ? `gk-quiz-part-${String(firstBatch.partNumber).padStart(2, "0")}.png`
+      : `gk-quiz-thumbnail-${Date.now()}.png`;
+    const dialogResult = await window.remotionElectron.selectThumbnailOutput(defaultFileName);
+    if (dialogResult.canceled || !dialogResult.outputPath) {
+      return;
+    }
+
+    setIsRenderingThumbnail(true);
+    setStatusMessage("1080×1920 Thumbnail PNG बन रहा है...");
+    try {
+      const result = await window.remotionElectron.renderThumbnail({
+        outputPath: dialogResult.outputPath,
+        templateId,
+        titleText: resolvedTitle,
+        brandName,
+        brandLogoSrc,
+        partLabel: isMultiBatch
+          ? `PART ${firstBatch.partNumber} / ${firstBatch.totalParts}`
+          : undefined,
+        questionCount: firstBatch.questions.length || parsed.questions.length || undefined,
+      });
+      setStatusMessage(`✓ Thumbnail save हुआ: ${result.outputPath}`);
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : "Thumbnail बनाने में दिक्कत आ गई।";
+      setErrorMessage(message);
+    } finally {
+      setIsRenderingThumbnail(false);
+    }
   };
 
   const handleRenderClick = async () => {
@@ -565,6 +634,7 @@ export const App: React.FC = () => {
             questions: batchQuestions,
             readOptions,
             speakQuestionNumber,
+            countdownSeconds,
             showExplanation,
             voiceId,
             customIntroAudioPath,
@@ -576,6 +646,7 @@ export const App: React.FC = () => {
             transitionSoundEnabled,
             voicePresets,
             skipReveal: true,
+            avoidOverwrite: true,
           });
 
           if (result.cancelled || batchCancelledRef.current) {
@@ -587,8 +658,30 @@ export const App: React.FC = () => {
 
           savedFiles.push(result.outputPath);
           setBatchCompletedFiles([...savedFiles]);
+          setQuestionHistory((prev) => recordQuestionsInHistory(batch.questions, prev));
           if (typeof result.finalLufs === "number") lastLufsVal = result.finalLufs;
           if (typeof result.durationSec === "number") totalSecs += result.durationSec;
+
+          try {
+            const thumbPath = result.outputPath.replace(/\.mp4$/i, "") + ".png";
+            await window.remotionElectron.renderThumbnail({
+              outputPath: thumbPath,
+              templateId,
+              titleText: batchTitle,
+              brandName,
+              brandLogoSrc,
+              partLabel: `PART ${batch.partNumber} / ${batch.totalParts}`,
+              questionCount: batch.questions.length,
+              skipReveal: true,
+              avoidOverwrite: true,
+            });
+          } catch (thumbErr) {
+            setStatusMessage(
+              `Video ${i + 1} बनी, पर thumbnail में दिक्कत: ${
+                thumbErr instanceof Error ? thumbErr.message : String(thumbErr)
+              }`,
+            );
+          }
         }
 
         if (!batchCancelledRef.current && savedFiles.length === batches.length) {
@@ -597,7 +690,7 @@ export const App: React.FC = () => {
           setLastDurationSec(totalSecs || null);
           setProgressPercent(100);
           setStatusMessage(
-            `पूरा हुआ! सभी ${savedFiles.length} videos folder में save हो गईं।`,
+            `पूरा हुआ! सभी ${savedFiles.length} videos और thumbnails folder में save हो गए।`,
           );
           await window.remotionElectron.openFolder(targetFolder);
         }
@@ -655,6 +748,7 @@ export const App: React.FC = () => {
         questions: renderQuestions,
         readOptions,
         speakQuestionNumber,
+        countdownSeconds,
         showExplanation,
         voiceId,
         customIntroAudioPath,
@@ -672,6 +766,7 @@ export const App: React.FC = () => {
         setFinalLufs(result.finalLufs ?? null);
         setLastDurationSec(result.durationSec ?? null);
         setProgressPercent(100);
+        setQuestionHistory((prev) => recordQuestionsInHistory(parsed.questions, prev));
       }
     } catch (err) {
       const message =
@@ -703,7 +798,7 @@ export const App: React.FC = () => {
               GK Quiz Video Maker
             </h1>
             <span className="rounded-full bg-amber-500/20 border border-amber-400/40 px-2.5 py-0.5 text-xs font-bold text-amber-300">
-              v0.7.1
+              v0.8.0
             </span>
           </div>
           <p className="text-xs text-slate-400 mt-0.5">
@@ -1400,6 +1495,25 @@ export const App: React.FC = () => {
                     />
                   </button>
                 </div>
+                <div className="flex items-center gap-1.5 bg-slate-950/70 border border-slate-800 rounded-lg px-2.5 py-1">
+                  <span className="text-[11px] font-bold text-slate-200">
+                    Countdown:
+                  </span>
+                  {COUNTDOWN_OPTIONS.map((sec) => (
+                    <button
+                      key={sec}
+                      type="button"
+                      onClick={() => setCountdownSeconds(sec)}
+                      className={`rounded-md px-2 py-0.5 text-[11px] font-bold cursor-pointer ${
+                        countdownSeconds === sec
+                          ? "bg-amber-500 text-slate-950"
+                          : "bg-slate-800 text-slate-300 hover:bg-slate-700"
+                      }`}
+                    >
+                      {sec}s
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
 
@@ -1650,10 +1764,30 @@ export const App: React.FC = () => {
 
           {/* Export Bar */}
           <section className="rounded-2xl bg-slate-900 border border-slate-800 p-4 flex flex-col gap-2.5">
-            <div className="flex items-center gap-3">
+            {duplicateQuestions.length > 0 ? (
+              <div className="rounded-xl bg-amber-950/60 border border-amber-500/50 px-3.5 py-2 text-xs text-amber-200 flex flex-wrap items-center justify-between gap-2">
+                <span>
+                  ⚠ <b>चेतावनी:</b> {duplicateQuestions.length} सवाल पहले भी बन चुके हैं (जैसे: &quot;
+                  {duplicateQuestions[0].slice(0, 60)}
+                  {duplicateQuestions[0].length > 60 ? "…" : ""}&quot;)। Video फिर भी बनाई जा सकती है।
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    clearQuestionHistory();
+                    setQuestionHistory([]);
+                    setStatusMessage("सवाल history साफ़ कर दी गई।");
+                  }}
+                  className="rounded-lg bg-amber-900/70 hover:bg-amber-800 border border-amber-500/40 px-2.5 py-1 text-[11px] font-bold text-amber-100 cursor-pointer shrink-0"
+                >
+                  History साफ़ करें
+                </button>
+              </div>
+            ) : null}
+            <div className="flex flex-wrap items-center gap-3">
               <button
                 type="button"
-                disabled={!canRender}
+                disabled={!canRender || isRenderingThumbnail}
                 onClick={handleRenderClick}
                 className="flex-1 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:bg-slate-700 disabled:text-slate-400 text-slate-950 font-extrabold text-base py-3 px-5 cursor-pointer disabled:cursor-not-allowed shadow-lg shadow-amber-500/15"
               >
@@ -1664,6 +1798,14 @@ export const App: React.FC = () => {
                   : isMultiBatch
                     ? `${batches.length} Videos बनाएँ (Folder चुनें)`
                     : "9:16 Shorts Video बनाएँ (Save MP4)"}
+              </button>
+              <button
+                type="button"
+                disabled={isRendering || isRenderingThumbnail}
+                onClick={handleThumbnailClick}
+                className="rounded-xl bg-sky-600 hover:bg-sky-500 disabled:bg-slate-700 disabled:text-slate-400 text-white font-bold text-sm py-3 px-4 cursor-pointer disabled:cursor-not-allowed shrink-0"
+              >
+                {isRenderingThumbnail ? "Thumbnail बन रहा..." : "Thumbnail बनाएँ"}
               </button>
               {isRendering ? (
                 <button

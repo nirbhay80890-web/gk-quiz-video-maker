@@ -3,6 +3,10 @@ export type OptionLetter = "A" | "B" | "C" | "D";
 export type VoiceId = "hi-IN-SwaraNeural" | "hi-IN-MadhurNeural";
 export const DEFAULT_VOICE_ID: VoiceId = "hi-IN-SwaraNeural";
 
+export type CountdownSeconds = 3 | 5 | 10;
+export const COUNTDOWN_OPTIONS: CountdownSeconds[] = [3, 5, 10];
+export const DEFAULT_COUNTDOWN_SECONDS: CountdownSeconds = 3;
+
 export type TemplateId =
   | "tv-quiz-show"
   | "neon"

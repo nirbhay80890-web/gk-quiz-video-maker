@@ -6,7 +6,9 @@ import {
 } from "../remotion/layout";
 import {
   DEFAULT_BG_MUSIC_STATIC,
+  DEFAULT_COUNTDOWN_SECONDS,
   DEFAULT_TEMPLATE_ID,
+  type CountdownSeconds,
   type OptionLetter,
   type QuizQuestionInput,
   type QuizVideoProps,
@@ -298,6 +300,7 @@ export function buildPreviewVideoProps({
   questions,
   readOptions,
   speakQuestionNumber = false,
+  countdownSeconds = DEFAULT_COUNTDOWN_SECONDS,
   showExplanation = false,
   bgMusicEnabled = true,
   voicePresets,
@@ -311,6 +314,7 @@ export function buildPreviewVideoProps({
   questions: QuizQuestionInput[];
   readOptions: boolean;
   speakQuestionNumber?: boolean;
+  countdownSeconds?: CountdownSeconds;
   showExplanation?: boolean;
   bgMusicEnabled?: boolean;
   voicePresets: VoicePresets;
@@ -318,6 +322,10 @@ export function buildPreviewVideoProps({
   const FPS = 30;
   const WIDTH = 1080;
   const HEIGHT = 1920;
+  const safeCountdownSec: CountdownSeconds =
+    countdownSeconds === 5 || countdownSeconds === 10
+      ? countdownSeconds
+      : DEFAULT_COUNTDOWN_SECONDS;
 
   const estimateSec = (text: string, ratePct: number, minSec = 0.6) => {
     const rateFactor = Math.max(0.6, 1 + ratePct / 100);
@@ -396,7 +404,7 @@ export function buildPreviewVideoProps({
     }
 
     const countdownStart = rel;
-    const countdownDur = 3 * FPS;
+    const countdownDur = safeCountdownSec * FPS;
     rel += countdownDur;
 
     const dingStartFrame = rel;

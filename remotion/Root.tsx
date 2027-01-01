@@ -1,4 +1,5 @@
 import {Composition} from "remotion";
+import {QuizThumbnail, type QuizThumbnailProps} from "./QuizThumbnail";
 import {QuizVideo} from "./QuizVideo";
 import {
   DEFAULT_BRAND_LOGO_STATIC,
@@ -68,24 +69,43 @@ const defaultProps: QuizVideoProps = {
   ],
 };
 
+const defaultThumbnailProps: QuizThumbnailProps = {
+  templateId: DEFAULT_TEMPLATE_ID,
+  titleText: DEFAULT_VIDEO_TITLE,
+  brandName: DEFAULT_BRAND_NAME,
+  brandLogoSrc: DEFAULT_BRAND_LOGO_STATIC,
+  questionCount: 5,
+};
+
 export const RemotionRoot: React.FC = () => {
   return (
-    <Composition
-      id="QuizVideo"
-      component={QuizVideo}
-      durationInFrames={defaultProps.totalDurationFrames}
-      fps={FPS}
-      width={WIDTH}
-      height={HEIGHT}
-      defaultProps={defaultProps}
-      calculateMetadata={({props}) => {
-        return {
-          durationInFrames: Math.max(1, props.totalDurationFrames),
-          fps: props.fps || FPS,
-          width: props.width || WIDTH,
-          height: props.height || HEIGHT,
-        };
-      }}
-    />
+    <>
+      <Composition
+        id="QuizVideo"
+        component={QuizVideo}
+        durationInFrames={defaultProps.totalDurationFrames}
+        fps={FPS}
+        width={WIDTH}
+        height={HEIGHT}
+        defaultProps={defaultProps}
+        calculateMetadata={({props}) => {
+          return {
+            durationInFrames: Math.max(1, props.totalDurationFrames),
+            fps: props.fps || FPS,
+            width: props.width || WIDTH,
+            height: props.height || HEIGHT,
+          };
+        }}
+      />
+      <Composition
+        id="QuizThumbnail"
+        component={QuizThumbnail}
+        durationInFrames={1}
+        fps={FPS}
+        width={WIDTH}
+        height={HEIGHT}
+        defaultProps={defaultThumbnailProps}
+      />
+    </>
   );
 };

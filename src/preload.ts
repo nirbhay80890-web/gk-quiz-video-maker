@@ -3,6 +3,7 @@ import {
   CANCEL_RENDER_CHANNEL,
   OPEN_PATH_CHANNEL,
   RENDER_PROGRESS_CHANNEL,
+  RENDER_THUMBNAIL_CHANNEL,
   RENDER_VIDEO_CHANNEL,
   SAVE_SAMPLE_CSV_CHANNEL,
   SELECT_CSV_FILE_CHANNEL,
@@ -10,6 +11,7 @@ import {
   SELECT_MUSIC_FILE_CHANNEL,
   SELECT_OUTPUT_FOLDER_CHANNEL,
   SELECT_RENDER_OUTPUT_CHANNEL,
+  SELECT_THUMBNAIL_OUTPUT_CHANNEL,
   type CancelRenderResult,
   type OpenCsvResult,
   type OpenLogoResult,
@@ -19,11 +21,18 @@ import {
   type RenderUpdate,
   type SaveDialogResult,
   type SelectFolderResult,
+  type ThumbnailResult,
 } from "./electron-api";
 
 const api: RemotionElectronApi = {
   selectRenderOutput: () => {
     return ipcRenderer.invoke(SELECT_RENDER_OUTPUT_CHANNEL) as Promise<SaveDialogResult>;
+  },
+  selectThumbnailOutput: (defaultName?: string) => {
+    return ipcRenderer.invoke(
+      SELECT_THUMBNAIL_OUTPUT_CHANNEL,
+      defaultName,
+    ) as Promise<SaveDialogResult>;
   },
   selectOutputFolder: () => {
     return ipcRenderer.invoke(SELECT_OUTPUT_FOLDER_CHANNEL) as Promise<SelectFolderResult>;
@@ -45,6 +54,9 @@ const api: RemotionElectronApi = {
   },
   renderVideo: (input) => {
     return ipcRenderer.invoke(RENDER_VIDEO_CHANNEL, input) as Promise<RenderResult>;
+  },
+  renderThumbnail: (input) => {
+    return ipcRenderer.invoke(RENDER_THUMBNAIL_CHANNEL, input) as Promise<ThumbnailResult>;
   },
   cancelRender: () => {
     return ipcRenderer.invoke(CANCEL_RENDER_CHANNEL) as Promise<CancelRenderResult>;

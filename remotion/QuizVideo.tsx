@@ -57,7 +57,7 @@ function getTitleHookFontSize(text: string): number {
   return 44;
 }
 
-const DefaultSafarLogo: React.FC<{size: number}> = ({size}) => (
+export const DefaultSafarLogo: React.FC<{size: number}> = ({size}) => (
   <svg width={size} height={size} viewBox="0 0 256 256" style={{display: "block"}}>
     <defs>
       <linearGradient id="sesBg" x1="0%" y1="0%" x2="100%" y2="100%">

@@ -1,9 +1,17 @@
 import type {BgMusicTrackId} from "../remotion/music";
-import type {QuizQuestionInput, TemplateId, VoiceId, VoicePresets} from "../remotion/types";
+import type {
+  CountdownSeconds,
+  QuizQuestionInput,
+  TemplateId,
+  VoiceId,
+  VoicePresets,
+} from "../remotion/types";
 
 export const RENDER_VIDEO_CHANNEL = "remotion-electron:render-video";
+export const RENDER_THUMBNAIL_CHANNEL = "remotion-electron:render-thumbnail";
 export const RENDER_PROGRESS_CHANNEL = "remotion-electron:render-progress";
 export const SELECT_RENDER_OUTPUT_CHANNEL = "remotion-electron:select-render-output";
+export const SELECT_THUMBNAIL_OUTPUT_CHANNEL = "remotion-electron:select-thumbnail-output";
 export const SELECT_OUTPUT_FOLDER_CHANNEL = "remotion-electron:select-output-folder";
 export const CANCEL_RENDER_CHANNEL = "remotion-electron:cancel-render";
 export const SELECT_CSV_FILE_CHANNEL = "remotion-electron:select-csv-file";
@@ -24,6 +32,7 @@ export type RenderRequest = {
   questions: QuizQuestionInput[];
   readOptions: boolean;
   speakQuestionNumber: boolean;
+  countdownSeconds?: CountdownSeconds;
   showExplanation?: boolean;
   voiceId?: VoiceId;
   customIntroAudioPath?: string | null;
@@ -35,6 +44,23 @@ export type RenderRequest = {
   transitionSoundEnabled: boolean;
   voicePresets: VoicePresets;
   skipReveal?: boolean;
+  avoidOverwrite?: boolean;
+};
+
+export type ThumbnailRequest = {
+  outputPath: string;
+  templateId: TemplateId;
+  titleText: string;
+  brandName: string;
+  brandLogoSrc: string;
+  partLabel?: string;
+  questionCount?: number;
+  skipReveal?: boolean;
+  avoidOverwrite?: boolean;
+};
+
+export type ThumbnailResult = {
+  outputPath: string;
 };
 
 export type RenderResult =
@@ -98,6 +124,7 @@ export type RenderUpdate =
 
 export type RemotionElectronApi = {
   selectRenderOutput: () => Promise<SaveDialogResult>;
+  selectThumbnailOutput: (defaultName?: string) => Promise<SaveDialogResult>;
   selectOutputFolder: () => Promise<SelectFolderResult>;
   selectCsvFile: () => Promise<OpenCsvResult>;
   saveSampleCsv: (content: string) => Promise<SaveDialogResult>;
@@ -105,6 +132,7 @@ export type RemotionElectronApi = {
   selectMusicFile: () => Promise<OpenMusicResult>;
   openFolder: (folderPath: string) => Promise<void>;
   renderVideo: (input: RenderRequest) => Promise<RenderResult>;
+  renderThumbnail: (input: ThumbnailRequest) => Promise<ThumbnailResult>;
   cancelRender: () => Promise<CancelRenderResult>;
   onRenderUpdate: (listener: (update: RenderUpdate) => void) => () => void;
 };

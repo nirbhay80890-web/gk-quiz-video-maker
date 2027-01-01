@@ -103,13 +103,13 @@ jobs:
           $ffmpeg = (Resolve-Path "out\GKQuizVideoMaker-win32-x64\resources\app.asar.unpacked\node_modules\@remotion\compositor-win32-x64-msvc\ffmpeg.exe").Path
           & $ffmpeg -hide_banner -i $outVideo -vn -af "loudnorm=I=-14:TP=-1.2:LRA=11:print_format=json" -f null - 2>&1 | Select-String -Pattern "input_i|input_tp|input_lra"
 
-          Copy-Item $outVideo "sample-5q-rivers-v0.7.1.mp4"
+          Copy-Item $outVideo "sample-5q-rivers-v0.8.0.mp4"
 
       - name: Upload integration test video artifact
         uses: actions/upload-artifact@v4
         with:
-          name: sample-5q-rivers-v0.7.1
-          path: sample-5q-rivers-v0.7.1.mp4
+          name: sample-5q-rivers-v0.8.0
+          path: sample-5q-rivers-v0.8.0.mp4
           retention-days: 14
 
       - name: Locate Setup.exe installer
@@ -132,7 +132,7 @@ jobs:
           if ("${{ github.ref }}" -like "refs/tags/*") {
             $tag = "${{ github.ref_name }}"
           } else {
-            $tag = "part-5-v0.7.1"
+            $tag = "part-6-v0.8.0"
           }
           Write-Host "Release tag: $tag"
           "tag=$tag" >> $env:GITHUB_OUTPUT
@@ -141,17 +141,18 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.release_tag.outputs.tag }}
-          name: "GK Quiz Video Maker — v0.7.1 (${{ steps.release_tag.outputs.tag }})"
+          name: "GK Quiz Video Maker — v0.8.0 (${{ steps.release_tag.outputs.tag }})"
           body: |
-            Windows x64 installer **v0.7.1** + **5-question sample MP4** (`sample-5q-rivers-v0.7.1.mp4`).
+            Windows x64 installer **v0.8.0** + **5-question sample MP4** (`sample-5q-rivers-v0.8.0.mp4`).
 
             - Installer size: ${{ steps.installer.outputs.size_mb }} MB
-            - **Batch Split per-video Intro/Outro**: placeholders `{part}`, `{total}`, `{from}`, `{to}` in `introText`, `outroText` and `title` (saved in Channel profiles)
-            - Optional per-video Intro & Outro textboxes (one line per video, empty/short lines fall back to common intro/outro)
-            - Live Part 1, 2, 3... mapping list and notice when recorded Intro/Outro audio overrides TTS
+            - **1080×1920 Thumbnail (`renderStill`)**: "Thumbnail बनाएँ" button for single videos, plus automatic Part-numbered PNG beside every batch video
+            - **Countdown option**: 3, 5 or 10 seconds (default 3s), saved in Channel profile
+            - **Question history**: local duplicate detection with non-blocking warning
+            - **No overwrite in batch**: appends `-2`, `-3`, etc. when an output file already exists
           draft: false
           prerelease: true
           make_latest: "true"
           files: |
             ${{ steps.installer.outputs.path }}
-            sample-5q-rivers-v0.7.1.mp4
+            sample-5q-rivers-v0.8.0.mp4

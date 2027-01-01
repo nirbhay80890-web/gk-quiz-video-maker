@@ -1,5 +1,10 @@
 import type {BgMusicTrackId} from "../remotion/music";
-import type {TemplateId, VoiceId, VoicePresets} from "../remotion/types";
+import type {
+  CountdownSeconds,
+  TemplateId,
+  VoiceId,
+  VoicePresets,
+} from "../remotion/types";
 
 export type ChannelProfile = {
   id: string;
@@ -7,6 +12,7 @@ export type ChannelProfile = {
   templateId: TemplateId;
   voiceId: VoiceId;
   voicePresets: VoicePresets;
+  countdownSeconds?: CountdownSeconds;
   brandLogoSrc: string;
   brandName: string;
   introText: string;

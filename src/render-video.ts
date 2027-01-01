@@ -4,6 +4,7 @@ import {
   type RenderMediaProgress,
   ensureBrowser,
   renderMedia,
+  renderStill,
   selectComposition,
 } from "@remotion/renderer";
 import {rm} from "node:fs/promises";
@@ -12,6 +13,7 @@ import {
   RENDER_CANCELLED_MESSAGE,
   type RenderResult,
   type RenderUpdate,
+  type ThumbnailResult,
 } from "./electron-api";
 import {normalizeVideoLoudnessToTarget} from "./audio-processor";
 import {getCompositorPackage} from "./compositor-package";
@@ -28,9 +30,11 @@ import {
   type BgMusicTrackId,
 } from "../remotion/music";
 import {
+  DEFAULT_COUNTDOWN_SECONDS,
   DEFAULT_TEMPLATE_ID,
   DEFAULT_VOICE_ID,
   DEFAULT_VOICE_PRESETS,
+  type CountdownSeconds,
   type QuizQuestionInput,
   type TemplateId,
   type VoiceId,
@@ -43,6 +47,7 @@ import {
 } from "../remotion/layout";
 
 const compositionId = "QuizVideo";
+const thumbnailCompositionId = "QuizThumbnail";
 
 function isRenderCancelledError(error: unknown): boolean {
   return error instanceof Error && error.message === RENDER_CANCELLED_MESSAGE;
@@ -120,6 +125,7 @@ export const renderVideo = async ({
   questions,
   readOptions = true,
   speakQuestionNumber = false,
+  countdownSeconds = DEFAULT_COUNTDOWN_SECONDS,
   showExplanation = false,
   voiceId = DEFAULT_VOICE_ID,
   customIntroAudioPath = null,
@@ -146,6 +152,7 @@ export const renderVideo = async ({
   questions: QuizQuestionInput[];
   readOptions?: boolean;
   speakQuestionNumber?: boolean;
+  countdownSeconds?: CountdownSeconds;
   showExplanation?: boolean;
   voiceId?: VoiceId;
   customIntroAudioPath?: string | null;
@@ -201,6 +208,7 @@ export const renderVideo = async ({
       projectRoot,
       readOptions,
       speakQuestionNumber,
+      countdownSeconds,
       showExplanation,
       voice: voiceId,
       customIntroAudioPath,
@@ -364,4 +372,99 @@ export const renderVideo = async ({
       await cleanupJob();
     }
   }
+};
+
+export const renderThumbnail = async ({
+  isPackaged,
+  outputPath,
+  projectRoot,
+  templateId = DEFAULT_TEMPLATE_ID,
+  titleText = DEFAULT_VIDEO_TITLE,
+  brandName = DEFAULT_BRAND_NAME,
+  brandLogoSrc = DEFAULT_BRAND_LOGO_STATIC,
+  partLabel,
+  questionCount,
+  onUpdate,
+}: {
+  isPackaged: boolean;
+  outputPath: string;
+  projectRoot: string;
+  templateId?: TemplateId;
+  titleText?: string;
+  brandName?: string;
+  brandLogoSrc?: string;
+  partLabel?: string;
+  questionCount?: number;
+  onUpdate?: (update: RenderUpdate) => void;
+}): Promise<ThumbnailResult> => {
+  const browserExecutable = isPackaged
+    ? getPackagedBrowserPaths({
+        arch: process.arch,
+        platform: process.platform,
+        projectRoot,
+      })?.packagedBrowserExecutablePath ?? null
+    : null;
+
+  await ensureBrowser({
+    browserExecutable,
+    onBrowserDownload: ({chromeMode}) => {
+      const browserName =
+        chromeMode === "chrome-for-testing" ? "Chrome" : "Chrome Headless Shell";
+      return {
+        version: null,
+        onProgress: (progress) => {
+          onUpdate?.({
+            type: "status",
+            message: `${browserName} download हो रहा है... ${Math.round(progress.percent)}%`,
+          });
+        },
+      };
+    },
+  });
+
+  const serveUrl = await getServeUrl({
+    isPackaged,
+    projectRoot,
+    onUpdate,
+  });
+
+  const binariesDirectory = getBinariesDirectory({
+    isPackaged,
+    projectRoot,
+  });
+
+  const inputProps = {
+    templateId,
+    titleText,
+    brandName,
+    brandLogoSrc,
+    partLabel,
+    questionCount,
+  };
+
+  const composition = await selectComposition({
+    serveUrl,
+    id: thumbnailCompositionId,
+    inputProps,
+    binariesDirectory,
+    browserExecutable,
+  });
+
+  onUpdate?.({
+    type: "status",
+    message: "1080×1920 Thumbnail PNG बन रहा है...",
+  });
+
+  await renderStill({
+    composition,
+    serveUrl,
+    output: outputPath,
+    imageFormat: "png",
+    frame: 0,
+    inputProps,
+    binariesDirectory,
+    browserExecutable,
+  });
+
+  return {outputPath};
 };
