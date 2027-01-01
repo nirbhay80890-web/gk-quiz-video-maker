@@ -1,3 +1,5 @@
+import type {QuestionTopic} from "./backgrounds/types";
+
 export type OptionLetter = "A" | "B" | "C" | "D";
 
 export type VoiceId = "hi-IN-SwaraNeural" | "hi-IN-MadhurNeural";
@@ -25,6 +27,7 @@ export type QuizQuestionInput = {
   options: [string, string, string, string];
   answer: OptionLetter;
   explanation?: string;
+  topic?: QuestionTopic;
 };
 
 export type WordTiming = {
@@ -80,6 +83,7 @@ export type PreparedQuestion = {
   answer: OptionLetter;
   answerIndex: number; // 0..3
   explanation?: string;
+  topic?: QuestionTopic;
 
   totalStartFrame: number;
   totalDurationFrames: number;

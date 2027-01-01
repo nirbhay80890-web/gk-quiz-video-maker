@@ -4,6 +4,7 @@ import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import type {AddressInfo} from "node:net";
+import {resolveQuestionTopic} from "../remotion/backgrounds/detect-topic";
 import {
   DEFAULT_BRAND_LOGO_STATIC,
   DEFAULT_BRAND_NAME,
@@ -502,6 +503,7 @@ export async function prepareQuizVideoJob({
         answer: q.answer,
         answerIndex,
         explanation: cleanExplanation || undefined,
+        topic: resolveQuestionTopic(q.question, q.topic),
         totalStartFrame,
         totalDurationFrames,
         qNumStartFrame,

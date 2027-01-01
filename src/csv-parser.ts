@@ -1,3 +1,4 @@
+import {resolveQuestionTopic} from "../remotion/backgrounds/detect-topic";
 import {
   DEFAULT_BRAND_LOGO_STATIC,
   DEFAULT_BRAND_NAME,
@@ -449,6 +450,7 @@ export function buildPreviewVideoProps({
       answer: q.answer,
       answerIndex,
       explanation: cleanExplanation || undefined,
+      topic: resolveQuestionTopic(q.question, q.topic),
       totalStartFrame,
       totalDurationFrames,
       qNumStartFrame: qNumStart,

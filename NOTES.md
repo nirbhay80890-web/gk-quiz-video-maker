@@ -1,9 +1,9 @@
 # GK Quiz Video Maker — Project Notes
 
-## Current State (`v0.8.0`, branch `main`)
+## Current State (`v0.9.0`, branch `main`)
 - Repo: `nirbhay80890-web/gk-quiz-video-maker`
-- CI Workflow: `.github/workflows/build-windows.yml` (Windows x64 Squirrel `Setup.exe`, bundled browser/compositor/ffmpeg, live integration render test -> GitHub Release `part-6-v0.8.0`)
-- CI Sample MP4: `sample-5q-rivers-v0.8.0.mp4` (`hi-IN-MadhurNeural` male voice + `Explanation` ON)
+- CI Workflow: `.github/workflows/build-windows.yml` (Windows x64 Squirrel `Setup.exe`, bundled browser/compositor/ffmpeg, live integration render test -> GitHub Release `part-7-v0.9.0`)
+- CI Sample MP4: `sample-5q-rivers-v0.9.0.mp4` (`hi-IN-MadhurNeural` male voice + `Explanation` ON)
 
 ## Implemented Features
 - **v0.1.0–v0.2.0**: Electron + Remotion x64 app, CSV/TSV (UTF-8 BOM, quoted commas), Hindi errors/warnings, live `@remotion/player` preview, progress % + Cancel, two-pass `-14 LUFS`.
@@ -28,9 +28,11 @@
   - Countdown option: `3`, `5`, or `10` seconds (default `3s`), saved in Channel profile.
   - सवाल history चेतावनी (`src/question-history.ts`): local duplicate detection with non-blocking warning.
   - Batch no-overwrite: appends `-2`, `-3`, etc. when an output file already exists.
+- **v0.9.0 (`part-7-v0.9.0`)**:
+  - Offline question-text-only topic detection + separate SVG frame-driven backgrounds under `remotion/backgrounds/` (`RiverBackground` with flowing water, boat, swaying trees, clouds + `DefaultBackground`) with light dark overlay across all 8 templates.
+  - Per-question topic dropdown override added in `App.tsx` (without changing audio/CSV/other features).
 
 ## Remaining (Not Started)
-- सवाल के topic वाला चलता animation (पहले नदी)
 - Thumbnail में topic image upload
 - 16:9 long video layout
 

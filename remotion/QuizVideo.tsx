@@ -20,6 +20,7 @@ import {
   getQuestionLineHeight,
 } from "./layout";
 import {getQuizTemplate, type QuizTemplate} from "./templates";
+import {TopicBackground} from "./backgrounds/TopicBackground";
 import {TemplateBackground, TemplateTimer} from "./TemplateVisuals";
 import {
   DEFAULT_TEMPLATE_ID,
@@ -1518,6 +1519,7 @@ export const QuizVideo: React.FC<QuizVideoProps> = ({
           durationInFrames={q.totalDurationFrames}
           name={`Question ${q.index}`}
         >
+          <TopicBackground topic={q.topic ?? "default"} />
           <QuestionScene
             template={template}
             question={q}

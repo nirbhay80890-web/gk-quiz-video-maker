@@ -1,6 +1,11 @@
 import React, {useEffect, useMemo, useRef, useState} from "react";
 import {Player, type PlayerRef} from "@remotion/player";
 import {QuizVideo} from "../remotion/QuizVideo";
+import {detectQuestionTopic} from "../remotion/backgrounds/detect-topic";
+import {
+  TOPIC_OPTIONS,
+  type QuestionTopic,
+} from "../remotion/backgrounds/types";
 import {
   DEFAULT_BRAND_LOGO_STATIC,
   DEFAULT_BRAND_NAME,
@@ -215,13 +220,30 @@ export const App: React.FC = () => {
   };
 
   const parsed = useMemo(() => parseQuizInput(csvText), [csvText]);
+  const [topicOverrides, setTopicOverrides] = useState<Record<string, QuestionTopic>>({});
+
+  const questionsWithTopics = useMemo(
+    () =>
+      parsed.questions.map((q) => {
+        const key = `${q.id}:${q.question.trim()}`;
+        const detected = detectQuestionTopic(q.question);
+        return {
+          ...q,
+          topic: topicOverrides[key] ?? detected,
+        };
+      }),
+    [parsed.questions, topicOverrides],
+  );
 
   const batches = useMemo(() => {
-    if (!batchSplitEnabled || parsed.questions.length === 0) {
-      return splitQuestionsIntoBatches(parsed.questions, parsed.questions.length || 1);
+    if (!batchSplitEnabled || questionsWithTopics.length === 0) {
+      return splitQuestionsIntoBatches(
+        questionsWithTopics,
+        questionsWithTopics.length || 1,
+      );
     }
-    return splitQuestionsIntoBatches(parsed.questions, questionsPerVideo);
-  }, [batchSplitEnabled, parsed.questions, questionsPerVideo]);
+    return splitQuestionsIntoBatches(questionsWithTopics, questionsPerVideo);
+  }, [batchSplitEnabled, questionsWithTopics, questionsPerVideo]);
 
   const isMultiBatch = batchSplitEnabled && batches.length > 1;
 
@@ -720,8 +742,8 @@ export const App: React.FC = () => {
 
     try {
       const renderQuestions = shuffleOptions
-        ? shuffleQuestionOptions(parsed.questions)
-        : parsed.questions;
+        ? shuffleQuestionOptions(questionsWithTopics)
+        : questionsWithTopics;
       const singleBatch = {
         partNumber: 1,
         totalParts: 1,
@@ -798,7 +820,7 @@ export const App: React.FC = () => {
               GK Quiz Video Maker
             </h1>
             <span className="rounded-full bg-amber-500/20 border border-amber-400/40 px-2.5 py-0.5 text-xs font-bold text-amber-300">
-              v0.8.0
+              v0.9.0
             </span>
           </div>
           <p className="text-xs text-slate-400 mt-0.5">
@@ -1116,6 +1138,75 @@ export const App: React.FC = () => {
                 {parsed.warnings.map((w, i) => (
                   <div key={i}>⚠ {w.message}</div>
                 ))}
+              </div>
+            ) : null}
+
+            {/* v0.9.0: Per-question animated SVG background topic selector */}
+            {questionsWithTopics.length > 0 ? (
+              <div className="rounded-xl bg-slate-950/70 border border-slate-800 p-3 flex flex-col gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-teal-300">
+                    सवाल का Background Topic (सवाल text से auto-detect, dropdown से बदलें)
+                  </span>
+                  {Object.keys(topicOverrides).length > 0 ? (
+                    <button
+                      type="button"
+                      onClick={() => setTopicOverrides({})}
+                      className="text-[11px] text-slate-400 hover:text-white cursor-pointer"
+                    >
+                      सब Auto करें
+                    </button>
+                  ) : null}
+                </div>
+                <div className="flex flex-col gap-1.5 max-h-44 overflow-y-auto pr-1">
+                  {questionsWithTopics.map((q, idx) => {
+                    const key = `${q.id}:${q.question.trim()}`;
+                    const detected = detectQuestionTopic(q.question);
+                    const isOverridden = Object.prototype.hasOwnProperty.call(
+                      topicOverrides,
+                      key,
+                    );
+                    const currentTopic: QuestionTopic = q.topic ?? detected;
+                    return (
+                      <div
+                        key={key}
+                        className="flex items-center gap-2 rounded-lg bg-slate-900/90 border border-slate-800 px-2.5 py-1.5 text-[11px]"
+                      >
+                        <span className="font-bold text-amber-300 shrink-0">
+                          Q{idx + 1}
+                        </span>
+                        <span className="text-slate-200 truncate flex-1">
+                          {q.question}
+                        </span>
+                        <span className="text-[10px] text-slate-400 shrink-0">
+                          {isOverridden ? "manual" : "auto"}
+                        </span>
+                        <select
+                          value={currentTopic}
+                          onChange={(e) => {
+                            const nextTopic = e.target.value as QuestionTopic;
+                            setTopicOverrides((prev) => {
+                              const copy = {...prev};
+                              if (nextTopic === detected) {
+                                delete copy[key];
+                              } else {
+                                copy[key] = nextTopic;
+                              }
+                              return copy;
+                            });
+                          }}
+                          className="rounded-md bg-slate-950 border border-slate-700 focus:border-teal-400 focus:outline-none px-2 py-1 text-[11px] font-semibold text-white shrink-0"
+                        >
+                          {TOPIC_OPTIONS.map((opt) => (
+                            <option key={opt.value} value={opt.value}>
+                              {opt.label}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
             ) : null}
 
