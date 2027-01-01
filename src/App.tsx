@@ -39,6 +39,13 @@ import {
   parseQuizInput,
 } from "./csv-parser";
 import type {RenderUpdate} from "./electron-api";
+import {
+  deleteProfile,
+  loadProfiles,
+  upsertProfile,
+  type ChannelProfile,
+} from "./profiles";
+import {shuffleQuestionOptions} from "./shuffle";
 
 type ProgressStage =
   | "tts"
@@ -142,6 +149,9 @@ export const App: React.FC = () => {
   const [readOptions, setReadOptions] = useState(true);
   const [speakQuestionNumber, setSpeakQuestionNumber] = useState(false);
   const [showExplanation, setShowExplanation] = useState(false);
+  const [shuffleOptions, setShuffleOptions] = useState(false);
+  const [profiles, setProfiles] = useState<ChannelProfile[]>(loadProfiles);
+  const [selectedProfileId, setSelectedProfileId] = useState<string>("");
 
   // v0.5.0: Music & Transition Sound
   const [bgMusicEnabled, setBgMusicEnabled] = useState(true);
@@ -385,6 +395,79 @@ export const App: React.FC = () => {
     }
   };
 
+  const handleSelectProfile = (id: string) => {
+    setSelectedProfileId(id);
+    const p = profiles.find((item) => item.id === id);
+    if (!p) return;
+    handleSelectTemplate(p.templateId);
+    setVoiceId(p.voiceId);
+    setVoicePresets({
+      intro: {...p.voicePresets.intro},
+      question: {...p.voicePresets.question},
+      options: {...p.voicePresets.options},
+      answer: {...p.voicePresets.answer},
+      outro: {...p.voicePresets.outro},
+    });
+    setBrandLogoSrc(p.brandLogoSrc);
+    setBrandName(p.brandName);
+    setIntroText(p.introText);
+    setOutroText(p.outroText);
+    setCustomIntroAudioPath(p.customIntroAudioPath);
+    setCustomIntroAudioName(p.customIntroAudioName);
+    setCustomOutroAudioPath(p.customOutroAudioPath);
+    setCustomOutroAudioName(p.customOutroAudioName);
+    setBgMusicEnabled(p.bgMusicEnabled);
+    setBgMusicTrackId(p.bgMusicTrackId);
+    setCustomMusicPath(p.customMusicPath);
+    setCustomMusicName(p.customMusicName);
+    setBgMusicVolume(p.bgMusicVolume);
+    setTransitionSoundEnabled(p.transitionSoundEnabled);
+  };
+
+  const handleSaveProfile = () => {
+    const existingName =
+      profiles.find((p) => p.id === selectedProfileId)?.name ?? brandName.trim() ?? "My Channel";
+    const name = existingName || "My Channel";
+    const {profiles: next, saved} = upsertProfile(profiles, {
+      id: selectedProfileId || undefined,
+      name,
+      templateId,
+      voiceId,
+      voicePresets: {
+        intro: {...voicePresets.intro},
+        question: {...voicePresets.question},
+        options: {...voicePresets.options},
+        answer: {...voicePresets.answer},
+        outro: {...voicePresets.outro},
+      },
+      brandLogoSrc,
+      brandName,
+      introText,
+      outroText,
+      customIntroAudioPath,
+      customIntroAudioName,
+      customOutroAudioPath,
+      customOutroAudioName,
+      bgMusicEnabled,
+      bgMusicTrackId,
+      customMusicPath,
+      customMusicName,
+      bgMusicVolume,
+      transitionSoundEnabled,
+    });
+    setProfiles(next);
+    setSelectedProfileId(saved.id);
+    setStatusMessage(`Profile save हुई: ${saved.name}`);
+  };
+
+  const handleDeleteProfile = () => {
+    if (!selectedProfileId) return;
+    const next = deleteProfile(profiles, selectedProfileId);
+    setProfiles(next);
+    setSelectedProfileId("");
+    setStatusMessage("Profile delete हो गई।");
+  };
+
   const handleRenderClick = async () => {
     setErrorMessage(null);
     setOutputPath(null);
@@ -438,6 +521,9 @@ export const App: React.FC = () => {
           const fileName = buildBatchOutputFileName(titleText, batch);
           const targetPath = joinWindowsOrPosixPath(targetFolder, fileName);
           const batchTitle = buildBatchVideoTitle(titleText, batch, appendPartToTitle);
+          const batchQuestions = shuffleOptions
+            ? shuffleQuestionOptions(batch.questions)
+            : batch.questions;
 
           const result = await window.remotionElectron.renderVideo({
             outputPath: targetPath,
@@ -447,7 +533,7 @@ export const App: React.FC = () => {
             brandLogoSrc,
             introText,
             outroText,
-            questions: batch.questions,
+            questions: batchQuestions,
             readOptions,
             speakQuestionNumber,
             showExplanation,
@@ -498,7 +584,7 @@ export const App: React.FC = () => {
       return;
     }
 
-    // Single video export (exact v0.4.0 flow)
+    // Single video export
     const dialogResult = await window.remotionElectron.selectRenderOutput();
     if (dialogResult.canceled || !dialogResult.outputPath) {
       return;
@@ -511,6 +597,9 @@ export const App: React.FC = () => {
     setStatusMessage("शुरू हो रहा है...");
 
     try {
+      const renderQuestions = shuffleOptions
+        ? shuffleQuestionOptions(parsed.questions)
+        : parsed.questions;
       const result = await window.remotionElectron.renderVideo({
         outputPath: dialogResult.outputPath,
         templateId,
@@ -519,7 +608,7 @@ export const App: React.FC = () => {
         brandLogoSrc,
         introText,
         outroText,
-        questions: parsed.questions,
+        questions: renderQuestions,
         readOptions,
         speakQuestionNumber,
         showExplanation,
@@ -570,7 +659,7 @@ export const App: React.FC = () => {
               GK Quiz Video Maker
             </h1>
             <span className="rounded-full bg-amber-500/20 border border-amber-400/40 px-2.5 py-0.5 text-xs font-bold text-amber-300">
-              v0.6.0
+              v0.7.0
             </span>
           </div>
           <p className="text-xs text-slate-400 mt-0.5">
@@ -606,6 +695,38 @@ export const App: React.FC = () => {
       <main className="flex-1 min-h-0 flex overflow-hidden">
         {/* Left Form */}
         <div className="flex-1 min-w-0 overflow-y-auto px-6 py-4 flex flex-col gap-3.5">
+          {/* Channel Profile (dropdown + Save + Delete) */}
+          <section className="rounded-2xl bg-slate-900 border border-slate-800 px-4 py-2.5 flex flex-wrap items-center gap-2">
+            <span className="text-xs font-bold text-amber-300 shrink-0">Profile:</span>
+            <select
+              value={selectedProfileId}
+              onChange={(e) => handleSelectProfile(e.target.value)}
+              className="flex-1 min-w-[160px] rounded-lg bg-slate-950 border border-slate-700 px-2.5 py-1.5 text-xs text-white focus:border-amber-400 focus:outline-none"
+            >
+              <option value="">— नया / बिना Profile —</option>
+              {profiles.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              onClick={handleSaveProfile}
+              className="rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold px-3 py-1.5 cursor-pointer"
+            >
+              Save
+            </button>
+            <button
+              type="button"
+              disabled={!selectedProfileId}
+              onClick={handleDeleteProfile}
+              className="rounded-lg bg-rose-600 hover:bg-rose-500 disabled:bg-slate-800 disabled:text-slate-500 text-white text-xs font-bold px-3 py-1.5 cursor-pointer disabled:cursor-not-allowed"
+            >
+              Delete
+            </button>
+          </section>
+
           {/* 8 Template Selector */}
           <section className="rounded-2xl bg-slate-900 border border-slate-800 p-4 flex flex-col gap-2.5">
             <div className="flex items-center justify-between gap-2">
@@ -859,28 +980,50 @@ export const App: React.FC = () => {
               </div>
             ) : null}
 
-            {/* v0.5.0: Batch Split Controls */}
+            {/* v0.5.0: Batch Split Controls + v0.7.0 Options Shuffle */}
             <div className="mt-1 rounded-xl bg-slate-950/70 border border-slate-800 p-3 flex flex-col gap-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2.5">
-                  <span className="text-xs font-bold text-sky-300">
-                    Batch Split (कई videos एक साथ)
-                  </span>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={batchSplitEnabled}
-                    onClick={() => setBatchSplitEnabled((v) => !v)}
-                    className={`relative w-10 h-5 rounded-full cursor-pointer ${
-                      batchSplitEnabled ? "bg-emerald-500" : "bg-slate-700"
-                    }`}
-                  >
-                    <span
-                      className={`block w-3.5 h-3.5 rounded-full bg-white absolute top-[3px] ${
-                        batchSplitEnabled ? "left-[22px]" : "left-[3px]"
+                <div className="flex flex-wrap items-center gap-4">
+                  <div className="flex items-center gap-2.5">
+                    <span className="text-xs font-bold text-sky-300">
+                      Batch Split (कई videos एक साथ)
+                    </span>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={batchSplitEnabled}
+                      onClick={() => setBatchSplitEnabled((v) => !v)}
+                      className={`relative w-10 h-5 rounded-full cursor-pointer ${
+                        batchSplitEnabled ? "bg-emerald-500" : "bg-slate-700"
                       }`}
-                    />
-                  </button>
+                    >
+                      <span
+                        className={`block w-3.5 h-3.5 rounded-full bg-white absolute top-[3px] ${
+                          batchSplitEnabled ? "left-[22px]" : "left-[3px]"
+                        }`}
+                      />
+                    </button>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-bold text-amber-300">
+                      Options shuffle करो
+                    </span>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={shuffleOptions}
+                      onClick={() => setShuffleOptions((v) => !v)}
+                      className={`relative w-10 h-5 rounded-full cursor-pointer ${
+                        shuffleOptions ? "bg-emerald-500" : "bg-slate-700"
+                      }`}
+                    >
+                      <span
+                        className={`block w-3.5 h-3.5 rounded-full bg-white absolute top-[3px] ${
+                          shuffleOptions ? "left-[22px]" : "left-[3px]"
+                        }`}
+                      />
+                    </button>
+                  </div>
                 </div>
 
                 {batchSplitEnabled && parsed.questions.length > 0 ? (

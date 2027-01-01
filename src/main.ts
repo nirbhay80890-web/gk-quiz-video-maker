@@ -435,6 +435,19 @@ ipcMain.handle(
         return result;
       }
 
+      try {
+        const txtPath = result.outputPath.replace(/\.mp4$/i, "") + ".txt";
+        const cleanTitle = (input.titleText || input.brandName || "GK Quiz").trim();
+        const brand = (input.brandName || "GK Quiz").trim();
+        const brandTag = brand.replace(/[^A-Za-z0-9]+/g, "");
+        const fifthTag = brandTag ? `#${brandTag}` : "#QuizChallenge";
+        const description = `${cleanTitle}\n${brand} के इस GK Quiz में ${input.questions.length} सवाल हैं। कितने सही हुए? Comment में ज़रूर बताएं और ऐसे और quiz के लिए Follow / Subscribe करें!`;
+        const hashtags = `#GKQuiz #HindiGK #Shorts #GeneralKnowledge ${fifthTag}`;
+        await writeFile(txtPath, `${cleanTitle}\n\n${description}\n\n${hashtags}\n`, "utf8");
+      } catch {
+        // ignore sidecar .txt write failure so finished video is never marked failed
+      }
+
       if (!input.skipReveal) {
         shell.showItemInFolder(result.outputPath);
       }

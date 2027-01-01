@@ -1,7 +1,7 @@
 {
   "name": "gk-quiz-video-maker",
   "productName": "GK Quiz Video Maker",
-  "version": "0.6.1",
+  "version": "0.7.0",
   "description": "GK Quiz Video Maker - Hindi GK quiz video desktop app built with Electron and Remotion",
   "author": "GK Quiz Video Maker",
   "main": ".vite/build/main.js",

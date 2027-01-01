@@ -25,3 +25,8 @@
 ## Key Constraints
 - Keep `npm_config_allow_git=all` in CI install; never remove `-vn` from ffmpeg `loudnorm` measurement pass.
 - No CSS animations/transitions in Remotion components; no explicit `from={0}` on `<Sequence>`.
+
+## v0.7.0 (`part-5-v0.7.0`)
+- Channel profiles (`src/profiles.ts`) saved in `localStorage` with dropdown, Save, and Delete in `App.tsx`.
+- "Options shuffle करो" toggle (default OFF, `src/shuffle.ts`) applied before both single and batch renders.
+- `main.ts` writes matching `<mp4-name>.txt` (title, short description, 5 hashtags) after successful render.
