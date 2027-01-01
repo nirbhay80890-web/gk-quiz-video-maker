@@ -35,6 +35,11 @@
   - **Thumbnail topic image upload** (PNG/JPG/WebP picker, preview, remove; single + batch): 9:16 places image above title with smaller logo (unchanged when omitted); 16:9 places title left and topic image right.
   - **16:9 (`1920×1080`) Long Video layout**: `9:16 Shorts / 16:9 Long` selector (default `9:16`, saved in channel profile), dedicated `HORIZONTAL_LAYOUT` (question top, 2×2 options, timer/answer/explanation bottom), separate 16:9 fit check/warnings, `RiverBackgroundHorizontal`, dynamic `DefaultBackground` / 8 templates / live preview. 9:16 verified byte-for-byte identical via SHA256.
 
+- **v0.10.1 (`v0.10.1`)**:
+  - Hindi-safe batch filename slugs (`toSafeSlug` preserves Unicode letters & matras) + auto-saved `gkquiz.draft.v1` draft (`csvText`, `titleText`, `introText`, `outroText`).
+  - Loudness pass failure returns `loudnessWarning` shown in UI; batch collects thumbnail & loudness warnings and displays them together after finishing.
+  - CI workflow uses `npm ci`, triggers only on `v*` tags / `workflow_dispatch`, and publishes non-prerelease releases from the tag without hardcoded `part-11`/`v0.10.0`.
+
 ## Remaining (Not Started)
 - All planned core features implemented.
 

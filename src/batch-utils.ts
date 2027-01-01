@@ -39,12 +39,12 @@ export function splitQuestionsIntoBatches(
 }
 
 function toSafeSlug(input: string): string {
-  const ascii = input
+  const safe = input
     .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/[^\p{L}\p{M}\p{N}]+/gu, "-")
     .replace(/^-+|-+$/g, "")
     .slice(0, 32);
-  return ascii || "gk-quiz";
+  return safe || "gk-quiz";
 }
 
 export function buildBatchOutputFileName(

@@ -338,6 +338,7 @@ export const renderVideo = async ({
     });
 
     let finalLufs: number | null = null;
+    let loudnessWarning: string | undefined;
     try {
       const normResult = await normalizeVideoLoudnessToTarget({
         ffmpegPath: job.ffmpegPath,
@@ -353,10 +354,9 @@ export const renderVideo = async ({
         progress: 100,
       });
     } catch (normErr) {
-      console.warn(
-        "[render-video] Final loudness pass skipped:",
-        normErr instanceof Error ? normErr.message : String(normErr),
-      );
+      const detail = normErr instanceof Error ? normErr.message : String(normErr);
+      console.warn("[render-video] Final loudness pass skipped:", detail);
+      loudnessWarning = `आवाज़ -14 LUFS पर सेट नहीं हो सकी (video save हो गई है): ${detail}`;
     }
 
     return {
@@ -365,6 +365,7 @@ export const renderVideo = async ({
       usedSilentFallback: job.usedSilentFallback,
       finalLufs,
       durationSec: job.props.totalDurationFrames / job.props.fps,
+      ...(loudnessWarning ? {loudnessWarning} : {}),
     };
   } catch (error) {
     if (wasCancelled || isRenderCancelledError(error)) {

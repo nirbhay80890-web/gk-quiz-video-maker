@@ -75,6 +75,7 @@ export type RenderResult =
       usedSilentFallback?: boolean;
       finalLufs?: number | null;
       durationSec?: number;
+      loudnessWarning?: string;
     }
   | {
       cancelled: true;

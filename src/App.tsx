@@ -99,6 +99,37 @@ const VOICE_PARTS: PartMeta[] = [
 const VOICE_PRESETS_STORAGE_KEY = "gkquiz.voicePresets";
 const VOICE_PRESETS_VERSION_KEY = "gkquiz.voicePresetsVersion";
 const TEMPLATE_STORAGE_KEY = "gkquiz.templateId";
+const DRAFT_STORAGE_KEY = "gkquiz.draft.v1";
+
+type SavedDraft = {
+  csvText: string;
+  titleText: string;
+  introText: string;
+  outroText: string;
+};
+
+function loadSavedDraft(): SavedDraft {
+  try {
+    const raw = window.localStorage.getItem(DRAFT_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<SavedDraft>;
+      return {
+        csvText: typeof parsed.csvText === "string" ? parsed.csvText : DEFAULT_RIVERS_CSV,
+        titleText: typeof parsed.titleText === "string" ? parsed.titleText : DEFAULT_VIDEO_TITLE,
+        introText: typeof parsed.introText === "string" ? parsed.introText : DEFAULT_INTRO_TEXT,
+        outroText: typeof parsed.outroText === "string" ? parsed.outroText : DEFAULT_OUTRO_TEXT,
+      };
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return {
+    csvText: DEFAULT_RIVERS_CSV,
+    titleText: DEFAULT_VIDEO_TITLE,
+    introText: DEFAULT_INTRO_TEXT,
+    outroText: DEFAULT_OUTRO_TEXT,
+  };
+}
 
 function loadSavedTemplateId(): TemplateId {
   try {
@@ -147,17 +178,18 @@ function loadVoicePresetsWithMigration(): VoicePresets {
 }
 
 export const App: React.FC = () => {
+  const [initialDraft] = useState<SavedDraft>(loadSavedDraft);
   const [templateId, setTemplateId] = useState<TemplateId>(loadSavedTemplateId);
-  const [titleText, setTitleText] = useState(DEFAULT_VIDEO_TITLE);
+  const [titleText, setTitleText] = useState(initialDraft.titleText);
   const [brandName, setBrandName] = useState(DEFAULT_BRAND_NAME);
   const [brandLogoSrc, setBrandLogoSrc] = useState(DEFAULT_BRAND_LOGO_STATIC);
   const [logoNotice, setLogoNotice] = useState<string | null>(null);
 
-  const [introText, setIntroText] = useState(DEFAULT_INTRO_TEXT);
+  const [introText, setIntroText] = useState(initialDraft.introText);
   const [customIntroAudioPath, setCustomIntroAudioPath] = useState<string | null>(null);
   const [customIntroAudioName, setCustomIntroAudioName] = useState<string | null>(null);
-  const [csvText, setCsvText] = useState(DEFAULT_RIVERS_CSV);
-  const [outroText, setOutroText] = useState(DEFAULT_OUTRO_TEXT);
+  const [csvText, setCsvText] = useState(initialDraft.csvText);
+  const [outroText, setOutroText] = useState(initialDraft.outroText);
   const [customOutroAudioPath, setCustomOutroAudioPath] = useState<string | null>(null);
   const [customOutroAudioName, setCustomOutroAudioName] = useState<string | null>(null);
 
@@ -209,11 +241,21 @@ export const App: React.FC = () => {
     "तैयार है! बाएँ तरफ़ template व form भरें, दाएँ live preview देखें और Video बनाएँ।",
   );
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [renderWarnings, setRenderWarnings] = useState<string[]>([]);
   const [outputPath, setOutputPath] = useState<string | null>(null);
   const [finalLufs, setFinalLufs] = useState<number | null>(null);
   const [lastDurationSec, setLastDurationSec] = useState<number | null>(null);
   const [progressStage, setProgressStage] = useState<ProgressStage | null>(null);
   const [progressPercent, setProgressPercent] = useState<number>(0);
+
+  useEffect(() => {
+    try {
+      const draft: SavedDraft = {csvText, titleText, introText, outroText};
+      window.localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(draft));
+    } catch {
+      // ignore storage errors
+    }
+  }, [csvText, titleText, introText, outroText]);
 
   const playerRef = useRef<PlayerRef>(null);
 
@@ -621,6 +663,7 @@ export const App: React.FC = () => {
 
   const handleRenderClick = async () => {
     setErrorMessage(null);
+    setRenderWarnings([]);
     setOutputPath(null);
     setFinalLufs(null);
     setLastDurationSec(null);
@@ -653,6 +696,7 @@ export const App: React.FC = () => {
       setIsCancelling(false);
 
       const savedFiles: string[] = [];
+      const batchWarnings: string[] = [];
       let lastLufsVal: number | null = null;
       let totalSecs = 0;
 
@@ -717,6 +761,9 @@ export const App: React.FC = () => {
           setQuestionHistory((prev) => recordQuestionsInHistory(batch.questions, prev));
           if (typeof result.finalLufs === "number") lastLufsVal = result.finalLufs;
           if (typeof result.durationSec === "number") totalSecs += result.durationSec;
+          if (result.loudnessWarning) {
+            batchWarnings.push(`Video ${i + 1}: ${result.loudnessWarning}`);
+          }
 
           try {
             const thumbPath = result.outputPath.replace(/\.mp4$/i, "") + ".png";
@@ -734,12 +781,15 @@ export const App: React.FC = () => {
               avoidOverwrite: true,
             });
           } catch (thumbErr) {
-            setStatusMessage(
-              `Video ${i + 1} बनी, पर thumbnail में दिक्कत: ${
-                thumbErr instanceof Error ? thumbErr.message : String(thumbErr)
-              }`,
-            );
+            const thumbMsg = `Video ${i + 1} thumbnail में दिक्कत: ${
+              thumbErr instanceof Error ? thumbErr.message : String(thumbErr)
+            }`;
+            batchWarnings.push(thumbMsg);
           }
+        }
+
+        if (batchWarnings.length > 0) {
+          setRenderWarnings(batchWarnings);
         }
 
         if (!batchCancelledRef.current && savedFiles.length === batches.length) {
@@ -748,7 +798,9 @@ export const App: React.FC = () => {
           setLastDurationSec(totalSecs || null);
           setProgressPercent(100);
           setStatusMessage(
-            `पूरा हुआ! सभी ${savedFiles.length} videos और thumbnails folder में save हो गए।`,
+            batchWarnings.length > 0
+              ? `पूरा हुआ! ${savedFiles.length} videos save हो गईं (${batchWarnings.length} चेतावनी नीचे देखें)।`
+              : `पूरा हुआ! सभी ${savedFiles.length} videos और thumbnails folder में save हो गए।`,
           );
           await window.remotionElectron.openFolder(targetFolder);
         }
@@ -826,6 +878,9 @@ export const App: React.FC = () => {
         setLastDurationSec(result.durationSec ?? null);
         setProgressPercent(100);
         setQuestionHistory((prev) => recordQuestionsInHistory(parsed.questions, prev));
+        if (result.loudnessWarning) {
+          setRenderWarnings([result.loudnessWarning]);
+        }
       }
     } catch (err) {
       const message =
@@ -2024,6 +2079,15 @@ export const App: React.FC = () => {
             {errorMessage ? (
               <div className="rounded-xl bg-rose-950/70 border border-rose-500/50 px-3.5 py-2 text-xs text-rose-200">
                 <b>Error:</b> {errorMessage}
+              </div>
+            ) : null}
+
+            {renderWarnings.length > 0 ? (
+              <div className="rounded-xl bg-amber-950/70 border border-amber-500/50 px-3.5 py-2 text-xs text-amber-200 flex flex-col gap-1">
+                <b>चेतावनी ({renderWarnings.length}):</b>
+                {renderWarnings.map((w, i) => (
+                  <div key={i}>• {w}</div>
+                ))}
               </div>
             ) : null}
 
