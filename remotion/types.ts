@@ -42,7 +42,14 @@ export type TemplateId =
 
 export const DEFAULT_TEMPLATE_ID: TemplateId = "tv-quiz-show";
 
-export type SceneType = "river" | "dam" | "sea" | "mountain";
+export type SceneType =
+  | "river"
+  | "dam"
+  | "sea"
+  | "mountain"
+  | "space"
+  | "tech"
+  | "history";
 
 export type QuizQuestionInput = {
   id: string;

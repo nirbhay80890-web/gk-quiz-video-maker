@@ -1,4 +1,5 @@
 import {resolveQuestionTopic} from "../remotion/backgrounds/detect-topic";
+import {detectSceneFromQuestion} from "../remotion/scenes/detect-scene";
 import {
   DEFAULT_BRAND_LOGO_STATIC,
   DEFAULT_BRAND_NAME,
@@ -52,11 +53,22 @@ export type ParseQuizResult = {
 };
 
 const VALID_ANSWERS = new Set<OptionLetter>(["A", "B", "C", "D"]);
-const VALID_SCENES = new Set<SceneType>(["river", "dam", "sea", "mountain"]);
+const VALID_SCENES = new Set<SceneType>([
+  "river",
+  "dam",
+  "sea",
+  "mountain",
+  "space",
+  "tech",
+  "history",
+]);
 
-function parseSceneValue(raw: string | undefined): SceneType {
+function parseSceneValue(raw: string | undefined, questionText: string): SceneType {
   const clean = (raw ?? "").trim().toLowerCase();
-  return VALID_SCENES.has(clean as SceneType) ? (clean as SceneType) : "river";
+  if (VALID_SCENES.has(clean as SceneType)) {
+    return clean as SceneType;
+  }
+  return detectSceneFromQuestion(questionText);
 }
 
 function stripBom(raw: string): string {
@@ -231,7 +243,7 @@ export function parseQuizInput(
     ];
     const rawAns = f[5].trim().toUpperCase();
     const rawScene = sceneColIdx >= 0 ? f[sceneColIdx] : f.length >= 8 ? f[7] : undefined;
-    const scene = parseSceneValue(rawScene);
+    const scene = parseSceneValue(rawScene, questionText);
     const explanation =
       sceneColIdx === 6
         ? ""
