@@ -24,6 +24,7 @@ import {
 } from "./layout";
 import {getQuizTemplate, type QuizTemplate} from "./templates";
 import {TopicBackground} from "./backgrounds/TopicBackground";
+import {SquareSceneFrame} from "./scenes/SquareSceneFrame";
 import {TemplateBackground, TemplateTimer} from "./TemplateVisuals";
 import {
   DEFAULT_TEMPLATE_ID,
@@ -893,49 +894,6 @@ const OutroScene: React.FC<{
   );
 };
 
-function getSceneTransitionTransform(
-  animStyle: QuizTemplate["animStyle"],
-  enterSpring: number,
-  exitFrac: number,
-): string {
-  switch (animStyle) {
-    case "studio-zoom": {
-      const s = interpolate(enterSpring, [0, 1], [0.9, 1]) * interpolate(exitFrac, [0, 1], [1, 1.05]);
-      return `scale(${s})`;
-    }
-    case "neon-pop": {
-      const s = interpolate(enterSpring, [0, 1], [0.94, 1]);
-      const x = interpolate(enterSpring, [0, 1], [48, 0]) - exitFrac * 44;
-      return `translateX(${x}px) scale(${s})`;
-    }
-    case "chalk-write": {
-      const y = interpolate(enterSpring, [0, 1], [32, 0]) - exitFrac * 24;
-      return `translateY(${y}px)`;
-    }
-    case "stamp-in": {
-      const s = interpolate(enterSpring, [0, 1], [1.06, 1]);
-      return `scale(${s})`;
-    }
-    case "editorial-rise": {
-      const y = interpolate(enterSpring, [0, 1], [46, 0]) - exitFrac * 30;
-      return `translateY(${y}px)`;
-    }
-    case "ribbon-sweep": {
-      const x = interpolate(enterSpring, [0, 1], [-58, 0]) + exitFrac * 52;
-      return `translateX(${x}px)`;
-    }
-    case "warp-float": {
-      const s = interpolate(enterSpring, [0, 1], [0.88, 1]);
-      const y = interpolate(enterSpring, [0, 1], [24, 0]);
-      return `translateY(${y}px) scale(${s})`;
-    }
-    case "stadium-slam": {
-      const x = interpolate(enterSpring, [0, 1], [96, 0]) - exitFrac * 80;
-      return `translateX(${x}px)`;
-    }
-  }
-}
-
 function getOptionEnterTransform(
   animStyle: QuizTemplate["animStyle"],
   idx: number,
@@ -976,6 +934,45 @@ function getOptionEnterTransform(
   }
 }
 
+const QuestionBackdrop: React.FC<{
+  question: PreparedQuestion;
+}> = ({question}) => {
+  const frame = useCurrentFrame();
+  const {fps, width, height} = useVideoConfig();
+  const isLandscape = width > height;
+
+  const isInCountdown =
+    frame >= question.countdownStartFrame && frame < question.dingStartFrame;
+  const countdownElapsed = Math.max(0, frame - question.countdownStartFrame);
+  const secondsLeft = Math.max(
+    1,
+    Math.ceil((question.countdownDurationFrames - countdownElapsed) / fps),
+  );
+  const isLastThreeSec = isInCountdown && secondsLeft <= 3;
+
+  const tickBeatFrame = countdownElapsed % fps;
+  const redPulse = isLastThreeSec
+    ? interpolate(tickBeatFrame, [0, Math.round(fps * 0.2), fps], [0.58, 0.34, 0.22], {
+        extrapolateLeft: "clamp",
+        extrapolateRight: "clamp",
+      })
+    : 0;
+
+  return (
+    <AbsoluteFill style={{overflow: "hidden", pointerEvents: "none"}}>
+      {isLandscape ? <TopicBackground topic={question.topic ?? "default"} /> : null}
+      {redPulse > 0 ? (
+        <AbsoluteFill
+          style={{
+            boxShadow: `inset 0 0 110px rgba(239, 68, 68, ${redPulse})`,
+            background: `radial-gradient(circle at center, transparent 48%, rgba(220, 38, 38, ${redPulse * 0.7}) 100%)`,
+          }}
+        />
+      ) : null}
+    </AbsoluteFill>
+  );
+};
+
 const QuestionScene: React.FC<{
   template: QuizTemplate;
   question: PreparedQuestion;
@@ -1008,15 +1005,16 @@ const QuestionScene: React.FC<{
   const enterSpring = spring({
     frame,
     fps,
-    config: {damping: 16, stiffness: 155, mass: 0.85},
+    config: {damping: 22, stiffness: 320, mass: 0.65},
   });
-  const exitStart = Math.max(0, question.totalDurationFrames - 8);
+  const exitStart = Math.max(0, question.totalDurationFrames - 6);
   const exitFrac = interpolate(frame, [exitStart, question.totalDurationFrames], [0, 1], {
     extrapolateLeft: "clamp",
     extrapolateRight: "clamp",
   });
-  const enterOpacity = interpolate(enterSpring, [0, 1], [0.2, 1]);
-  const exitOpacity = 1 - exitFrac;
+  const swipeInX = interpolate(enterSpring, [0, 1], [width * 0.92, 0]);
+  const swipeOutX = -exitFrac * width * 0.92;
+  const swipeTransform = `translateX(${swipeInX + swipeOutX}px)`;
 
   const isInCountdown =
     frame >= question.countdownStartFrame && frame < question.dingStartFrame;
@@ -1070,7 +1068,7 @@ const QuestionScene: React.FC<{
     extrapolateRight: "clamp",
   });
 
-  const isTwoCol = isLandscape ? true : template.optionLayout === "grid-2x2";
+  const isTwoCol = true;
   const qFontSize = isLandscape
     ? getHorizontalQuestionFontSize(question.question)
     : getQuestionFontSize(question.question);
@@ -1112,8 +1110,8 @@ const QuestionScene: React.FC<{
         flexDirection: "column",
         justifyContent: "space-between",
         gap: isLandscape ? HORIZONTAL_LAYOUT.sectionGap : VERTICAL_LAYOUT.sectionGap,
-        opacity: enterOpacity * exitOpacity,
-        transform: getSceneTransitionTransform(template.animStyle, enterSpring, exitFrac),
+        opacity: 1,
+        transform: swipeTransform,
       }}
     >
       {/* Audio Tracks */}
@@ -1237,43 +1235,21 @@ const QuestionScene: React.FC<{
           minHeight: 0,
           display: "flex",
           flexDirection: "column",
-          justifyContent: isLandscape
-            ? "space-between"
-            : question.topic === "river"
-              ? "flex-start"
-              : "space-between",
-          gap: isLandscape ? 18 : question.topic === "river" ? 28 : 24,
+          justifyContent: "space-between",
+          gap: isLandscape ? 18 : 16,
         }}
       >
         {/* Question Card */}
         <div
           style={{
-            flex: isLandscape
-              ? 1
-              : question.topic === "river"
-                ? "0 0 auto"
-                : 1,
-            minHeight: isLandscape
-              ? 0
-              : question.topic === "river"
-                ? 0
-                : isShowingExplanation
-                  ? 185
-                  : isTwoCol
-                    ? 380
-                    : 300,
+            flex: isLandscape ? 1 : "0 0 auto",
+            minHeight: 0,
             background: template.questionBg,
             color: template.questionText,
             borderRadius: template.questionRadius,
             padding: isLandscape
               ? `${isShowingExplanation ? 14 : HORIZONTAL_LAYOUT.questionCardPaddingY}px ${HORIZONTAL_LAYOUT.questionCardPaddingX}px`
-              : `${
-                  isShowingExplanation
-                    ? 16
-                    : question.topic === "river"
-                      ? 20
-                      : VERTICAL_LAYOUT.questionCardPaddingY
-                }px ${VERTICAL_LAYOUT.questionCardPaddingX}px`,
+              : `${isShowingExplanation ? 16 : 20}px ${VERTICAL_LAYOUT.questionCardPaddingX}px`,
             boxShadow: template.questionShadow,
             border:
               template.id === "chalkboard"
@@ -1311,7 +1287,136 @@ const QuestionScene: React.FC<{
           </div>
         </div>
 
-        {/* Options Container — always 2×2 in 16:9; 2×2 for TV Quiz Show & Space / stack for others in 9:16 */}
+        {/* 9:16 Square 2D Animation Frame (middle): timer in corner, answer & fact at bottom */}
+        {!isLandscape ? (
+          <div
+            style={{
+              display: "flex",
+              justifyContent: "center",
+              alignItems: "center",
+              flexShrink: 0,
+            }}
+          >
+            <div
+              style={{
+                position: "relative",
+                width: 600,
+                height: 600,
+                borderRadius: 28,
+                overflow: "hidden",
+                border: `5px solid ${template.questionBorder}`,
+                boxShadow:
+                  isInCountdown && countdownSecondsLeft <= 3
+                    ? `0 16px 38px rgba(0, 0, 0, 0.35), 0 0 36px rgba(239, 68, 68, ${interpolate(
+                        tickBeatFrame,
+                        [0, Math.round(fps * 0.2), fps],
+                        [0.85, 0.5, 0.35],
+                        {extrapolateLeft: "clamp", extrapolateRight: "clamp"},
+                      )})`
+                    : "0 16px 38px rgba(0, 0, 0, 0.35)",
+              }}
+            >
+              <SquareSceneFrame scene={question.scene ?? "river"} />
+
+              {/* Last 3s inner red glow */}
+              {isInCountdown && countdownSecondsLeft <= 3 ? (
+                <AbsoluteFill
+                  style={{
+                    pointerEvents: "none",
+                    boxShadow: `inset 0 0 72px rgba(239, 68, 68, ${interpolate(
+                      tickBeatFrame,
+                      [0, Math.round(fps * 0.2), fps],
+                      [0.62, 0.34, 0.2],
+                      {extrapolateLeft: "clamp", extrapolateRight: "clamp"},
+                    )})`,
+                  }}
+                />
+              ) : null}
+
+              {/* Corner Timer */}
+              {isInCountdown ? (
+                <div
+                  style={{
+                    position: "absolute",
+                    top: 12,
+                    right: 12,
+                    transform: "scale(0.62)",
+                    transformOrigin: "top right",
+                    pointerEvents: "none",
+                  }}
+                >
+                  <TemplateTimer
+                    template={template}
+                    secondsLeft={countdownSecondsLeft}
+                    progress={countdownProgress}
+                    popIn={countdownPopIn}
+                    numberPulse={numberPulse}
+                  />
+                </div>
+              ) : null}
+
+              {/* Answer & Fact at bottom of square */}
+              {isRevealed ? (
+                <div
+                  style={{
+                    position: "absolute",
+                    left: 14,
+                    right: 14,
+                    bottom: 14,
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: 8,
+                    transform: `scale(${interpolate(revealSpring, [0, 1], [0.9, 1])})`,
+                    opacity: interpolate(revealSpring, [0, 1], [0, 1]),
+                  }}
+                >
+                  <div
+                    style={{
+                      width: "100%",
+                      padding: "10px 18px",
+                      borderRadius: template.answerBannerRadius,
+                      background: template.answerBannerBg,
+                      border: `3px solid ${template.answerBannerBorder}`,
+                      boxShadow: "0 8px 20px rgba(0, 0, 0, 0.32)",
+                      color: template.answerBannerText,
+                      fontSize: Math.min(34, answerBannerFontSize),
+                      fontWeight: 800,
+                      lineHeight: 1.2,
+                      textAlign: "center",
+                      wordBreak: "break-word",
+                    }}
+                  >
+                    {answerBannerLabel}
+                  </div>
+                  {isShowingExplanation && question.explanation ? (
+                    <div
+                      style={{
+                        width: "100%",
+                        padding: "12px 16px",
+                        borderRadius: template.questionRadius > 20 ? 20 : template.questionRadius,
+                        background: template.isLightTheme
+                          ? "rgba(255, 255, 255, 0.96)"
+                          : "rgba(15, 23, 42, 0.92)",
+                        border: `3px solid ${template.logoRingColor}`,
+                        color: template.isLightTheme ? "#0f172a" : "#f8fafc",
+                        fontSize: question.explanation.length <= 65 ? 28 : 24,
+                        fontWeight: 700,
+                        lineHeight: 1.24,
+                        textAlign: "center",
+                        boxShadow: "0 8px 20px rgba(0, 0, 0, 0.32)",
+                        wordBreak: "break-word",
+                      }}
+                    >
+                      {question.explanation}
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
+            </div>
+          </div>
+        ) : null}
+
+        {/* Options Container — always 2×2 in 16:9 and 9:16 */}
         <div
           style={
             isTwoCol
@@ -1499,17 +1604,14 @@ const QuestionScene: React.FC<{
         </div>
       </div>
 
-      {/* Dedicated Timer / Answer Slot RIGHT BELOW Options */}
+      {/* Dedicated Timer / Answer Slot RIGHT BELOW Options (16:9 only; 9:16 renders these inside the square frame) */}
+      {isLandscape ? (
       <div
         style={{
           height: isShowingExplanation
             ? "auto"
-            : isLandscape
-              ? HORIZONTAL_LAYOUT.timerSlotHeight
-              : VERTICAL_LAYOUT.timerSlotHeight,
-          minHeight: isLandscape
-            ? HORIZONTAL_LAYOUT.timerSlotHeight
-            : VERTICAL_LAYOUT.timerSlotHeight,
+            : HORIZONTAL_LAYOUT.timerSlotHeight,
+          minHeight: HORIZONTAL_LAYOUT.timerSlotHeight,
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
@@ -1636,6 +1738,7 @@ const QuestionScene: React.FC<{
           </div>
         ) : null}
       </div>
+      ) : null}
     </AbsoluteFill>
   );
 };
@@ -1820,29 +1923,35 @@ export const QuizVideo: React.FC<QuizVideoProps> = ({
         </Sequence>
       ) : null}
 
-      {questions.map((q) => (
-        <Sequence
-          key={`question-${q.index}`}
-          from={q.totalStartFrame}
-          durationInFrames={q.totalDurationFrames}
-          name={`Question ${q.index}`}
-        >
-          <TopicBackground topic={q.topic ?? "default"} />
-          <QuestionScene
-            template={template}
-            question={q}
-            totalQuestions={questions.length}
-            readOptions={readOptions}
-            tickSoundFile={tickSoundFile}
-            dingSoundFile={dingSoundFile}
-            transitionSoundEnabled={transitionSoundEnabled}
-            transitionSoundFile={transitionSoundFile}
-            brandName={brandName}
-            brandLogoSrc={brandLogoSrc}
-            isPreview={isPreview}
-          />
-        </Sequence>
-      ))}
+      {questions.map((q, idx) => {
+        const nextQ = questions[idx + 1];
+        const seqDuration = nextQ
+          ? Math.max(q.totalDurationFrames, nextQ.totalStartFrame - q.totalStartFrame)
+          : q.totalDurationFrames;
+        return (
+          <Sequence
+            key={`question-${q.index}`}
+            from={q.totalStartFrame}
+            durationInFrames={seqDuration}
+            name={`Question ${q.index}`}
+          >
+            <QuestionBackdrop question={q} />
+            <QuestionScene
+              template={template}
+              question={q}
+              totalQuestions={questions.length}
+              readOptions={readOptions}
+              tickSoundFile={tickSoundFile}
+              dingSoundFile={dingSoundFile}
+              transitionSoundEnabled={transitionSoundEnabled}
+              transitionSoundFile={transitionSoundFile}
+              brandName={brandName}
+              brandLogoSrc={brandLogoSrc}
+              isPreview={isPreview}
+            />
+          </Sequence>
+        );
+      })}
 
       {outro ? (
         <Sequence

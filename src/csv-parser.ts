@@ -16,6 +16,7 @@ import {
   type CountdownSeconds,
   type OptionLetter,
   type QuizQuestionInput,
+  type SceneType,
   type QuizVideoProps,
   type TemplateId,
   type VoicePresets,
@@ -51,6 +52,12 @@ export type ParseQuizResult = {
 };
 
 const VALID_ANSWERS = new Set<OptionLetter>(["A", "B", "C", "D"]);
+const VALID_SCENES = new Set<SceneType>(["river", "dam", "sea", "mountain"]);
+
+function parseSceneValue(raw: string | undefined): SceneType {
+  const clean = (raw ?? "").trim().toLowerCase();
+  return VALID_SCENES.has(clean as SceneType) ? (clean as SceneType) : "river";
+}
 
 function stripBom(raw: string): string {
   return raw.startsWith("\uFEFF") ? raw.slice(1) : raw;
@@ -184,8 +191,12 @@ export function parseQuizInput(
   }
 
   let startIdx = 0;
+  let sceneColIdx = -1;
   if (isHeaderRow(nonEmptyRows[0].fields)) {
     startIdx = 1;
+    sceneColIdx = nonEmptyRows[0].fields.findIndex(
+      (h) => h.trim().toLowerCase() === "scene",
+    );
   }
 
   if (startIdx >= nonEmptyRows.length) {
@@ -206,7 +217,7 @@ export function parseQuizInput(
 
     if (f.length < 6) {
       errors.push(
-        `पंक्ति ${lineNo}: कम से कम 6 columns चाहिए (Question, A, B, C, D, Answer[, Explanation]), लेकिन ${f.length} मिले।`,
+        `पंक्ति ${lineNo}: कम से कम 6 columns चाहिए (Question, A, B, C, D, Answer[, Explanation, scene]), लेकिन ${f.length} मिले।`,
       );
       continue;
     }
@@ -219,7 +230,18 @@ export function parseQuizInput(
       f[4].trim(),
     ];
     const rawAns = f[5].trim().toUpperCase();
-    const explanation = f.length >= 7 ? f.slice(6).join(", ").trim() : "";
+    const rawScene = sceneColIdx >= 0 ? f[sceneColIdx] : f.length >= 8 ? f[7] : undefined;
+    const scene = parseSceneValue(rawScene);
+    const explanation =
+      sceneColIdx === 6
+        ? ""
+        : sceneColIdx >= 7
+          ? f.slice(6, sceneColIdx).join(", ").trim()
+          : f.length >= 8
+            ? f[6].trim()
+            : f.length >= 7
+              ? f.slice(6).join(", ").trim()
+              : "";
 
     let rowHasError = false;
     if (!questionText) {
@@ -255,6 +277,7 @@ export function parseQuizInput(
       options,
       answer: rawAns as OptionLetter,
       explanation: explanation || undefined,
+      scene,
     });
 
     const fit =
@@ -468,6 +491,7 @@ export function buildPreviewVideoProps({
       answerIndex,
       explanation: cleanExplanation || undefined,
       topic: resolveQuestionTopic(q.question, q.topic),
+      scene: q.scene ?? "river",
       totalStartFrame,
       totalDurationFrames,
       qNumStartFrame: qNumStart,

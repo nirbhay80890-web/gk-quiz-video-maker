@@ -42,6 +42,8 @@ export type TemplateId =
 
 export const DEFAULT_TEMPLATE_ID: TemplateId = "tv-quiz-show";
 
+export type SceneType = "river" | "dam" | "sea" | "mountain";
+
 export type QuizQuestionInput = {
   id: string;
   question: string;
@@ -49,6 +51,7 @@ export type QuizQuestionInput = {
   answer: OptionLetter;
   explanation?: string;
   topic?: QuestionTopic;
+  scene?: SceneType;
 };
 
 export type WordTiming = {
@@ -105,6 +108,7 @@ export type PreparedQuestion = {
   answerIndex: number; // 0..3
   explanation?: string;
   topic?: QuestionTopic;
+  scene?: SceneType;
 
   totalStartFrame: number;
   totalDurationFrames: number;
