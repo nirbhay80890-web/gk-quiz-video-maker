@@ -1024,20 +1024,32 @@ const QuestionScene: React.FC<{
           minHeight: 0,
           display: "flex",
           flexDirection: "column",
-          justifyContent: "space-between",
-          gap: 24,
+          justifyContent:
+            question.topic === "river" ? "flex-start" : "space-between",
+          gap: question.topic === "river" ? 28 : 24,
         }}
       >
         {/* Question Card */}
         <div
           style={{
-            flex: 1,
-            minHeight: isShowingExplanation ? 185 : isTwoCol ? 380 : 300,
+            flex: question.topic === "river" ? "0 0 auto" : 1,
+            minHeight:
+              question.topic === "river"
+                ? 0
+                : isShowingExplanation
+                  ? 185
+                  : isTwoCol
+                    ? 380
+                    : 300,
             background: template.questionBg,
             color: template.questionText,
             borderRadius: template.questionRadius,
             padding: `${
-              isShowingExplanation ? 16 : VERTICAL_LAYOUT.questionCardPaddingY
+              isShowingExplanation
+                ? 16
+                : question.topic === "river"
+                  ? 20
+                  : VERTICAL_LAYOUT.questionCardPaddingY
             }px ${VERTICAL_LAYOUT.questionCardPaddingX}px`,
             boxShadow: template.questionShadow,
             border:
@@ -1162,11 +1174,6 @@ const QuestionScene: React.FC<{
                 style={{
                   minHeight: isTwoCol ? 204 : VERTICAL_LAYOUT.optionMinHeight,
                   display: "flex",
-                  flexDirection: isTwoCol ? "column" : "row",
-                  alignItems: "center",
-                  justifyContent: isTwoCol ? "center" : "flex-start",
-                  textAlign: isTwoCol ? "center" : "left",
-                  gap: isTwoCol ? 12 : VERTICAL_LAYOUT.optionBadgeGap,
                   padding: isTwoCol
                     ? "18px 26px"
                     : `${VERTICAL_LAYOUT.optionPaddingY}px ${VERTICAL_LAYOUT.optionPaddingX}px`,
@@ -1177,7 +1184,8 @@ const QuestionScene: React.FC<{
                       ? `3.5px dashed ${borderColor}`
                       : `4px solid ${borderColor}`,
                   boxShadow,
-                  opacity: finalOpacity,
+                  // Keep option background 100% solid opaque; fade only inner content!
+                  opacity: 1,
                   transform: getOptionEnterTransform(
                     template.animStyle,
                     idx,
@@ -1190,37 +1198,50 @@ const QuestionScene: React.FC<{
               >
                 <div
                   style={{
-                    width: isTwoCol ? 64 : VERTICAL_LAYOUT.optionBadgeSize,
-                    height: isTwoCol ? 64 : VERTICAL_LAYOUT.optionBadgeSize,
-                    minWidth: isTwoCol ? 64 : VERTICAL_LAYOUT.optionBadgeSize,
-                    borderRadius: template.id === "sports-scoreboard" ? 10 : "50%",
-                    border:
-                      template.id === "exam-paper" && !isReadingNow && !showAsCorrect
-                        ? "3px solid #0f172a"
-                        : undefined,
-                    background: badgeBg,
-                    color: badgeColor,
+                    width: "100%",
                     display: "flex",
+                    flexDirection: isTwoCol ? "column" : "row",
                     alignItems: "center",
-                    justifyContent: "center",
-                    fontSize: isTwoCol ? 36 : 42,
-                    fontWeight: 800,
-                    flexShrink: 0,
+                    justifyContent: isTwoCol ? "center" : "flex-start",
+                    textAlign: isTwoCol ? "center" : "left",
+                    gap: isTwoCol ? 12 : VERTICAL_LAYOUT.optionBadgeGap,
+                    opacity: finalOpacity,
                   }}
                 >
-                  {showAsCorrect ? "✓" : letter}
-                </div>
-                <div
-                  style={{
-                    flex: isTwoCol ? undefined : 1,
-                    fontSize: optFontSize,
-                    lineHeight: 1.22,
-                    fontWeight: 800,
-                    color: optTextColor,
-                    wordBreak: "break-word",
-                  }}
-                >
-                  {optText}
+                  <div
+                    style={{
+                      width: isTwoCol ? 64 : VERTICAL_LAYOUT.optionBadgeSize,
+                      height: isTwoCol ? 64 : VERTICAL_LAYOUT.optionBadgeSize,
+                      minWidth: isTwoCol ? 64 : VERTICAL_LAYOUT.optionBadgeSize,
+                      borderRadius: template.id === "sports-scoreboard" ? 10 : "50%",
+                      border:
+                        template.id === "exam-paper" && !isReadingNow && !showAsCorrect
+                          ? "3px solid #0f172a"
+                          : undefined,
+                      background: badgeBg,
+                      color: badgeColor,
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      fontSize: isTwoCol ? 36 : 42,
+                      fontWeight: 800,
+                      flexShrink: 0,
+                    }}
+                  >
+                    {showAsCorrect ? "✓" : letter}
+                  </div>
+                  <div
+                    style={{
+                      flex: isTwoCol ? undefined : 1,
+                      fontSize: optFontSize,
+                      lineHeight: 1.22,
+                      fontWeight: 800,
+                      color: optTextColor,
+                      wordBreak: "break-word",
+                    }}
+                  >
+                    {optText}
+                  </div>
                 </div>
               </div>
             );

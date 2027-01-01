@@ -18,16 +18,16 @@ const CLOUD_SPECS = [
 ];
 
 const WATER_RIPPLES = [
-  {lane: 0, width: 140, yOffset: 0, speed: 105, opacity: 0.48},
-  {lane: 1, width: 175, yOffset: 90, speed: 122, opacity: 0.42},
-  {lane: 2, width: 120, yOffset: 170, speed: 98, opacity: 0.55},
-  {lane: 3, width: 205, yOffset: 260, speed: 138, opacity: 0.36},
-  {lane: 4, width: 155, yOffset: 345, speed: 112, opacity: 0.5},
-  {lane: 5, width: 230, yOffset: 430, speed: 148, opacity: 0.34},
-  {lane: 6, width: 165, yOffset: 525, speed: 118, opacity: 0.46},
-  {lane: 7, width: 255, yOffset: 615, speed: 158, opacity: 0.32},
-  {lane: 8, width: 185, yOffset: 710, speed: 128, opacity: 0.44},
-  {lane: 9, width: 240, yOffset: 805, speed: 142, opacity: 0.38},
+  {lane: 0, width: 155, yOffset: 0, speed: 185, opacity: 0.72},
+  {lane: 1, width: 195, yOffset: 90, speed: 215, opacity: 0.68},
+  {lane: 2, width: 135, yOffset: 170, speed: 172, opacity: 0.8},
+  {lane: 3, width: 225, yOffset: 260, speed: 238, opacity: 0.64},
+  {lane: 4, width: 175, yOffset: 345, speed: 196, opacity: 0.78},
+  {lane: 5, width: 250, yOffset: 430, speed: 252, opacity: 0.62},
+  {lane: 6, width: 185, yOffset: 525, speed: 205, opacity: 0.74},
+  {lane: 7, width: 275, yOffset: 615, speed: 268, opacity: 0.62},
+  {lane: 8, width: 205, yOffset: 710, speed: 222, opacity: 0.76},
+  {lane: 9, width: 260, yOffset: 805, speed: 245, opacity: 0.7},
 ];
 
 /**
@@ -40,21 +40,21 @@ export const RiverBackground: React.FC = () => {
   const {fps} = useVideoConfig();
   const t = frame / fps;
 
-  // Flowing water vertical shimmer progress
-  const waveShift = (t * 90) % 160;
-  const shimmerPulse = 0.72 + Math.sin(t * 2.4) * 0.2;
+  // Flowing water vertical shimmer progress (faster & crisper in v0.9.1)
+  const waveShift = (t * 175) % 160;
+  const shimmerPulse = 0.85 + Math.sin(t * 4.2) * 0.25;
 
-  // Moving wooden boat cruising gently downstream (top-middle river bend -> foreground)
-  const boatCycle = (t * 0.085) % 1;
+  // Moving wooden boat sailing in the open foreground river BELOW options & timer (y = 1534..1920)
+  const boatCycle = (t * 0.11) % 1;
   const boatProgress = interpolate(boatCycle, [0, 1], [0, 1]);
-  const boatY = interpolate(boatProgress, [0, 1], [935, 1690]);
-  const boatX = 535 + Math.sin(boatProgress * Math.PI * 1.9 + 0.35) * 145;
-  const boatScale = interpolate(boatProgress, [0, 1], [0.56, 1.3]);
-  const boatRockDeg = Math.sin(t * 2.7) * 3.8;
-  const boatBobY = Math.sin(t * 3.4) * 5;
+  const boatX = interpolate(boatProgress, [0, 1], [310, 960]);
+  const boatY = 1715 + Math.sin(boatProgress * Math.PI * 2 + 0.3) * 32;
+  const boatScale = interpolate(boatProgress, [0, 1], [0.95, 1.15]);
+  const boatRockDeg = Math.sin(t * 3.1) * 4.2;
+  const boatBobY = Math.sin(t * 4.0) * 6;
   const boatOpacity = interpolate(
     boatCycle,
-    [0, 0.08, 0.88, 1],
+    [0, 0.08, 0.9, 1],
     [0, 1, 1, 0],
   );
 
@@ -196,43 +196,43 @@ export const RiverBackground: React.FC = () => {
           opacity="0.96"
         />
 
-        {/* Subtle Flowing Water Stripes & Ripples */}
+        {/* Clearer, brighter Flowing Water Stripes & Ripples */}
         <g clipPath="url(#rvRiverClip)">
           {/* Sun shimmering reflection bands */}
           {[0, 1, 2, 3, 4, 5].map((idx) => {
-            const ry = 820 + idx * 145 + waveShift * 0.45;
-            const rw = 65 + idx * 24 + Math.sin(t * 2.2 + idx) * 16;
-            const rx = 560 + Math.sin(t * 1.1 + idx * 0.9) * 35;
+            const ry = 820 + idx * 145 + waveShift * 0.65;
+            const rw = 78 + idx * 28 + Math.sin(t * 3.8 + idx) * 20;
+            const rx = 560 + Math.sin(t * 1.9 + idx * 0.9) * 35;
             return (
               <ellipse
                 key={`sunref-${idx}`}
                 cx={rx}
                 cy={ry}
                 rx={rw}
-                ry={9 + idx * 2}
-                fill="#e0f2fe"
-                opacity={0.14 * shimmerPulse}
+                ry={11 + idx * 2.4}
+                fill="#f0f9ff"
+                opacity={0.34 * shimmerPulse}
               />
             );
           })}
         </g>
 
-        {/* Unclipped gentle animated wave lines layered cleanly on top of expanded river */}
+        {/* Unclipped crisp animated wave lines layered cleanly on top of expanded river */}
         <g>
           {WATER_RIPPLES.map((r, idx) => {
             const progress = ((t * r.speed + idx * 96) % 1040) / 1040;
             const y = 840 + progress * 1060;
             const centerX = 565 + Math.sin(progress * Math.PI * 1.85 + 0.35) * 115;
-            const lateralDrift = Math.sin(t * 1.8 + idx * 1.7) * 28;
-            const halfW = (r.width * (0.45 + progress * 0.85)) / 2;
+            const lateralDrift = Math.sin(t * 2.6 + idx * 1.7) * 32;
+            const halfW = (r.width * (0.48 + progress * 0.88)) / 2;
             const fade = Math.sin(progress * Math.PI);
             return (
               <path
                 key={`ripple-${idx}`}
-                d={`M${centerX + lateralDrift - halfW} ${y} Q${centerX + lateralDrift} ${y - 9} ${centerX + lateralDrift + halfW} ${y}`}
+                d={`M${centerX + lateralDrift - halfW} ${y} Q${centerX + lateralDrift} ${y - 11} ${centerX + lateralDrift + halfW} ${y}`}
                 fill="none"
-                stroke={idx % 2 === 0 ? "#bae6fd" : "#e0f2fe"}
-                strokeWidth={3.5 + progress * 3.5}
+                stroke={idx % 2 === 0 ? "#e0f2fe" : "#ffffff"}
+                strokeWidth={5 + progress * 4.5}
                 strokeLinecap="round"
                 opacity={r.opacity * fade}
               />
@@ -261,24 +261,24 @@ export const RiverBackground: React.FC = () => {
           opacity="0.7"
         />
 
-        {/* Subtle Foam Edges Along Riverbanks */}
+        {/* Crisp Faster Foam Edges Along Riverbanks */}
         <path
           d="M472 795 C506 895, 618 972, 542 1138 C452 1328, 338 1522, 290 1920"
           fill="none"
-          stroke="#e0f2fe"
-          strokeWidth="6"
-          strokeDasharray="36 28"
-          strokeDashoffset={-waveShift * 1.4}
-          opacity="0.58"
+          stroke="#f0f9ff"
+          strokeWidth="8"
+          strokeDasharray="40 26"
+          strokeDashoffset={-waveShift * 2.1}
+          opacity="0.78"
         />
         <path
           d="M584 795 C680 902, 738 1042, 808 1204 C888 1390, 968 1624, 1072 1778"
           fill="none"
-          stroke="#e0f2fe"
-          strokeWidth="6"
-          strokeDasharray="32 30"
-          strokeDashoffset={-waveShift * 1.25}
-          opacity="0.52"
+          stroke="#f0f9ff"
+          strokeWidth="8"
+          strokeDasharray="36 28"
+          strokeDashoffset={-waveShift * 1.9}
+          opacity="0.72"
         />
 
         {/* Moving Wooden Boat with Sail & Wake */}

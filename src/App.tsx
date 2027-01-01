@@ -820,7 +820,7 @@ export const App: React.FC = () => {
               GK Quiz Video Maker
             </h1>
             <span className="rounded-full bg-amber-500/20 border border-amber-400/40 px-2.5 py-0.5 text-xs font-bold text-amber-300">
-              v0.9.0
+              v0.9.1
             </span>
           </div>
           <p className="text-xs text-slate-400 mt-0.5">
