@@ -26,9 +26,11 @@ import {
   type VoicePresets,
 } from "../remotion/types";
 import {
+  applyBatchPlaceholders,
   buildBatchOutputFileName,
   buildBatchVideoTitle,
   joinWindowsOrPosixPath,
+  resolveBatchText,
   splitQuestionsIntoBatches,
 } from "./batch-utils";
 import {
@@ -162,10 +164,12 @@ export const App: React.FC = () => {
   const [bgMusicVolume, setBgMusicVolume] = useState<number>(DEFAULT_BG_MUSIC_VOLUME);
   const [transitionSoundEnabled, setTransitionSoundEnabled] = useState(true);
 
-  // v0.5.0: Batch Split
+  // v0.5.0: Batch Split + v0.7.1: per-video intro/outro
   const [batchSplitEnabled, setBatchSplitEnabled] = useState(false);
   const [questionsPerVideo, setQuestionsPerVideo] = useState<number>(5);
   const [appendPartToTitle, setAppendPartToTitle] = useState(true);
+  const [batchIntroLines, setBatchIntroLines] = useState("");
+  const [batchOutroLines, setBatchOutroLines] = useState("");
   const [batchCurrentIndex, setBatchCurrentIndex] = useState<number>(0);
   const [batchTotalCount, setBatchTotalCount] = useState<number>(0);
   const [batchOutputFolder, setBatchOutputFolder] = useState<string | null>(null);
@@ -207,6 +211,17 @@ export const App: React.FC = () => {
 
   const isMultiBatch = batchSplitEnabled && batches.length > 1;
 
+  const batchPreviewPlan = useMemo(
+    () =>
+      batches.map((batch) => ({
+        batch,
+        title: buildBatchVideoTitle(titleText, batch, appendPartToTitle),
+        intro: resolveBatchText(introText, batchIntroLines, batch),
+        outro: resolveBatchText(outroText, batchOutroLines, batch),
+      })),
+    [batches, titleText, appendPartToTitle, introText, batchIntroLines, outroText, batchOutroLines],
+  );
+
   const previewProps = useMemo<QuizVideoProps>(() => {
     const safeQuestions =
       batches.length > 0 && batches[0].questions.length > 0
@@ -227,18 +242,28 @@ export const App: React.FC = () => {
               },
             ];
 
-    const previewTitle =
-      isMultiBatch && batches.length > 0
-        ? buildBatchVideoTitle(titleText, batches[0], appendPartToTitle)
-        : titleText;
+    const firstBatch = batches[0] ?? {
+      partNumber: 1,
+      totalParts: 1,
+      startQuestionIndex: 1,
+      endQuestionIndex: safeQuestions.length,
+      questions: safeQuestions,
+    };
+    const previewTitle = buildBatchVideoTitle(titleText, firstBatch, appendPartToTitle);
+    const previewIntro = batchSplitEnabled
+      ? resolveBatchText(introText, batchIntroLines, firstBatch).text
+      : applyBatchPlaceholders(introText, firstBatch);
+    const previewOutro = batchSplitEnabled
+      ? resolveBatchText(outroText, batchOutroLines, firstBatch).text
+      : applyBatchPlaceholders(outroText, firstBatch);
 
     return buildPreviewVideoProps({
       templateId,
       titleText: previewTitle,
       brandName,
       brandLogoSrc,
-      introText,
-      outroText,
+      introText: previewIntro,
+      outroText: previewOutro,
       questions: safeQuestions,
       readOptions,
       speakQuestionNumber,
@@ -254,7 +279,9 @@ export const App: React.FC = () => {
     introText,
     outroText,
     batches,
-    isMultiBatch,
+    batchSplitEnabled,
+    batchIntroLines,
+    batchOutroLines,
     appendPartToTitle,
     parsed.questions,
     readOptions,
@@ -521,6 +548,8 @@ export const App: React.FC = () => {
           const fileName = buildBatchOutputFileName(titleText, batch);
           const targetPath = joinWindowsOrPosixPath(targetFolder, fileName);
           const batchTitle = buildBatchVideoTitle(titleText, batch, appendPartToTitle);
+          const batchIntro = resolveBatchText(introText, batchIntroLines, batch).text;
+          const batchOutro = resolveBatchText(outroText, batchOutroLines, batch).text;
           const batchQuestions = shuffleOptions
             ? shuffleQuestionOptions(batch.questions)
             : batch.questions;
@@ -531,8 +560,8 @@ export const App: React.FC = () => {
             titleText: batchTitle,
             brandName,
             brandLogoSrc,
-            introText,
-            outroText,
+            introText: batchIntro,
+            outroText: batchOutro,
             questions: batchQuestions,
             readOptions,
             speakQuestionNumber,
@@ -600,14 +629,29 @@ export const App: React.FC = () => {
       const renderQuestions = shuffleOptions
         ? shuffleQuestionOptions(parsed.questions)
         : parsed.questions;
+      const singleBatch = {
+        partNumber: 1,
+        totalParts: 1,
+        startQuestionIndex: 1,
+        endQuestionIndex: renderQuestions.length,
+        questions: renderQuestions,
+      };
+      const resolvedTitle = buildBatchVideoTitle(titleText, singleBatch, appendPartToTitle);
+      const resolvedIntro = batchSplitEnabled
+        ? resolveBatchText(introText, batchIntroLines, singleBatch).text
+        : applyBatchPlaceholders(introText, singleBatch);
+      const resolvedOutro = batchSplitEnabled
+        ? resolveBatchText(outroText, batchOutroLines, singleBatch).text
+        : applyBatchPlaceholders(outroText, singleBatch);
+
       const result = await window.remotionElectron.renderVideo({
         outputPath: dialogResult.outputPath,
         templateId,
-        titleText,
+        titleText: resolvedTitle,
         brandName,
         brandLogoSrc,
-        introText,
-        outroText,
+        introText: resolvedIntro,
+        outroText: resolvedOutro,
         questions: renderQuestions,
         readOptions,
         speakQuestionNumber,
@@ -659,7 +703,7 @@ export const App: React.FC = () => {
               GK Quiz Video Maker
             </h1>
             <span className="rounded-full bg-amber-500/20 border border-amber-400/40 px-2.5 py-0.5 text-xs font-bold text-amber-300">
-              v0.7.0
+              v0.7.1
             </span>
           </div>
           <p className="text-xs text-slate-400 mt-0.5">
@@ -1040,46 +1084,149 @@ export const App: React.FC = () => {
               </div>
 
               {batchSplitEnabled ? (
-                <div className="flex flex-wrap items-center gap-3 pt-1 border-t border-slate-800/80">
-                  <label className="flex items-center gap-2 text-xs text-slate-200">
-                    <span>हर video में सवाल:</span>
-                    <input
-                      type="number"
-                      min={1}
-                      max={100}
-                      value={questionsPerVideo}
-                      onChange={(e) => {
-                        const val = Math.max(1, Math.min(100, Number(e.target.value) || 1));
-                        setQuestionsPerVideo(val);
-                      }}
-                      className="w-16 rounded-lg bg-slate-900 border border-slate-700 focus:border-amber-400 focus:outline-none px-2 py-1 text-center text-xs font-bold text-white"
-                    />
-                  </label>
-                  <div className="flex items-center gap-1">
-                    {[2, 5, 10, 15, 20].map((n) => (
-                      <button
-                        key={n}
-                        type="button"
-                        onClick={() => setQuestionsPerVideo(n)}
-                        className={`rounded-md px-2 py-1 text-[11px] font-bold cursor-pointer ${
-                          questionsPerVideo === n
-                            ? "bg-amber-500 text-slate-950"
-                            : "bg-slate-800 text-slate-300 hover:bg-slate-700"
-                        }`}
-                      >
-                        {n}
-                      </button>
-                    ))}
+                <div className="flex flex-col gap-2.5 pt-2 border-t border-slate-800/80">
+                  <div className="flex flex-wrap items-center gap-3">
+                    <label className="flex items-center gap-2 text-xs text-slate-200">
+                      <span>हर video में सवाल:</span>
+                      <input
+                        type="number"
+                        min={1}
+                        max={100}
+                        value={questionsPerVideo}
+                        onChange={(e) => {
+                          const val = Math.max(1, Math.min(100, Number(e.target.value) || 1));
+                          setQuestionsPerVideo(val);
+                        }}
+                        className="w-16 rounded-lg bg-slate-900 border border-slate-700 focus:border-amber-400 focus:outline-none px-2 py-1 text-center text-xs font-bold text-white"
+                      />
+                    </label>
+                    <div className="flex items-center gap-1">
+                      {[2, 5, 10, 15, 20].map((n) => (
+                        <button
+                          key={n}
+                          type="button"
+                          onClick={() => setQuestionsPerVideo(n)}
+                          className={`rounded-md px-2 py-1 text-[11px] font-bold cursor-pointer ${
+                            questionsPerVideo === n
+                              ? "bg-amber-500 text-slate-950"
+                              : "bg-slate-800 text-slate-300 hover:bg-slate-700"
+                          }`}
+                        >
+                          {n}
+                        </button>
+                      ))}
+                    </div>
+                    <label className="flex items-center gap-1.5 text-[11px] text-slate-300 cursor-pointer ml-auto">
+                      <input
+                        type="checkbox"
+                        checked={appendPartToTitle}
+                        onChange={(e) => setAppendPartToTitle(e.target.checked)}
+                        className="accent-amber-400"
+                      />
+                      <span>Title में Part नंबर जोड़ें</span>
+                    </label>
                   </div>
-                  <label className="flex items-center gap-1.5 text-[11px] text-slate-300 cursor-pointer ml-auto">
-                    <input
-                      type="checkbox"
-                      checked={appendPartToTitle}
-                      onChange={(e) => setAppendPartToTitle(e.target.checked)}
-                      className="accent-amber-400"
-                    />
-                    <span>Title में Part नंबर जोड़ें</span>
-                  </label>
+
+                  <p className="text-[11px] text-slate-400">
+                    Placeholders:{" "}
+                    <code className="text-sky-300">{`{part}`}</code>,{" "}
+                    <code className="text-sky-300">{`{total}`}</code>,{" "}
+                    <code className="text-sky-300">{`{from}`}</code>,{" "}
+                    <code className="text-sky-300">{`{to}`}</code> — Intro, Outro और Title में लिख सकते हैं
+                    (जैसे <span className="text-slate-200">&quot;Part {`{part}`} of {`{total}`}&quot;</span>)।
+                    Channel profile में placeholders वाला common text ही save रहता है।
+                  </p>
+
+                  {customIntroAudioPath || customOutroAudioPath ? (
+                    <div className="rounded-lg bg-amber-950/50 border border-amber-500/40 px-2.5 py-2 text-[11px] text-amber-200 flex flex-col gap-0.5">
+                      {customIntroAudioPath ? (
+                        <span>
+                          ⚠ Recorded Intro audio ({customIntroAudioName || "चुनी हुई file"}) सभी videos में यही लगेगी और Intro text की आवाज़ नहीं बनेगी।
+                        </span>
+                      ) : null}
+                      {customOutroAudioPath ? (
+                        <span>
+                          ⚠ Recorded Outro audio ({customOutroAudioName || "चुनी हुई file"}) सभी videos में यही लगेगी और Outro text की आवाज़ नहीं बनेगी।
+                        </span>
+                      ) : null}
+                    </div>
+                  ) : null}
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                    <label className="flex flex-col gap-1">
+                      <span className="text-[11px] font-bold text-amber-300">
+                        हर video का intro (optional — एक line = एक video)
+                      </span>
+                      <textarea
+                        rows={3}
+                        value={batchIntroLines}
+                        onChange={(e) => setBatchIntroLines(e.target.value)}
+                        placeholder={"Part 1 के लिए अलग intro\nPart 2 के लिए अलग intro\n(खाली line या कम line होने पर common intro लगेगा)"}
+                        className="w-full rounded-lg bg-slate-900 border border-slate-700 focus:border-amber-400 focus:outline-none px-2.5 py-1.5 text-xs text-white resize-y"
+                      />
+                    </label>
+                    <label className="flex flex-col gap-1">
+                      <span className="text-[11px] font-bold text-amber-300">
+                        हर video का outro (optional — एक line = एक video)
+                      </span>
+                      <textarea
+                        rows={3}
+                        value={batchOutroLines}
+                        onChange={(e) => setBatchOutroLines(e.target.value)}
+                        placeholder={"Part 1 के लिए अलग outro\nPart 2 के लिए अलग outro\n(खाली line या कम line होने पर common outro लगेगा)"}
+                        className="w-full rounded-lg bg-slate-900 border border-slate-700 focus:border-amber-400 focus:outline-none px-2.5 py-1.5 text-xs text-white resize-y"
+                      />
+                    </label>
+                  </div>
+
+                  {batchPreviewPlan.length > 0 ? (
+                    <div className="rounded-lg bg-slate-900/90 border border-slate-800 p-2 flex flex-col gap-1.5 max-h-48 overflow-y-auto">
+                      <div className="text-[11px] font-bold text-emerald-300">
+                        हर video को मिलने वाला Intro / Outro ({batchPreviewPlan.length} Parts):
+                      </div>
+                      {batchPreviewPlan.map(({batch, title, intro, outro}) => (
+                        <div
+                          key={batch.partNumber}
+                          className="rounded-md bg-slate-950/80 border border-slate-800/90 px-2 py-1.5 text-[11px] flex flex-col gap-0.5"
+                        >
+                          <div className="font-bold text-sky-300">
+                            Part {batch.partNumber}/{batch.totalParts} (Q{batch.startQuestionIndex}–{batch.endQuestionIndex})
+                            {title ? <span className="text-slate-300 font-normal"> · {title}</span> : null}
+                          </div>
+                          <div className="text-slate-200 break-words">
+                            <span className="font-semibold text-amber-300">Intro:</span>{" "}
+                            {customIntroAudioPath ? (
+                              <span className="text-amber-200">
+                                Recorded audio ({customIntroAudioName || "file"}) — text की आवाज़ नहीं बनेगी
+                              </span>
+                            ) : (
+                              <>
+                                <span className="text-[10px] text-slate-400 mr-1">
+                                  [{intro.isCustom ? "अपना" : "common"}]
+                                </span>
+                                {intro.text || "— (खाली)"}
+                              </>
+                            )}
+                          </div>
+                          <div className="text-slate-200 break-words">
+                            <span className="font-semibold text-amber-300">Outro:</span>{" "}
+                            {customOutroAudioPath ? (
+                              <span className="text-amber-200">
+                                Recorded audio ({customOutroAudioName || "file"}) — text की आवाज़ नहीं बनेगी
+                              </span>
+                            ) : (
+                              <>
+                                <span className="text-[10px] text-slate-400 mr-1">
+                                  [{outro.isCustom ? "अपना" : "common"}]
+                                </span>
+                                {outro.text || "— (खाली)"}
+                              </>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  ) : null}
                 </div>
               ) : null}
             </div>

@@ -57,15 +57,46 @@ export function buildBatchOutputFileName(
   return `${slug}-part-${partStr}-q${batch.startQuestionIndex}-${batch.endQuestionIndex}.mp4`;
 }
 
+const BATCH_PLACEHOLDER_RE = /\{(part|total|from|to)\}/i;
+
+export function applyBatchPlaceholders(text: string, batch: QuestionBatch): string {
+  return text
+    .replace(/\{part\}/gi, String(batch.partNumber))
+    .replace(/\{total\}/gi, String(batch.totalParts))
+    .replace(/\{from\}/gi, String(batch.startQuestionIndex))
+    .replace(/\{to\}/gi, String(batch.endQuestionIndex));
+}
+
+export function resolveBatchText(
+  commonText: string,
+  perVideoLines: string,
+  batch: QuestionBatch,
+): {text: string; isCustom: boolean} {
+  const lines = perVideoLines.split(/\r?\n/);
+  const customLine = (lines[batch.partNumber - 1] ?? "").trim();
+  if (customLine) {
+    return {
+      text: applyBatchPlaceholders(customLine, batch),
+      isCustom: true,
+    };
+  }
+  return {
+    text: applyBatchPlaceholders(commonText.trim(), batch),
+    isCustom: false,
+  };
+}
+
 export function buildBatchVideoTitle(
   baseTitle: string,
   batch: QuestionBatch,
   appendPartNumber: boolean,
 ): string {
   const clean = baseTitle.trim();
-  if (!appendPartNumber || batch.totalParts <= 1) return clean;
-  if (!clean) return `Part ${batch.partNumber}/${batch.totalParts}`;
-  return `${clean} (Part ${batch.partNumber}/${batch.totalParts})`;
+  const hasPlaceholder = BATCH_PLACEHOLDER_RE.test(clean);
+  const resolved = applyBatchPlaceholders(clean, batch);
+  if (!appendPartNumber || batch.totalParts <= 1 || hasPlaceholder) return resolved;
+  if (!resolved) return `Part ${batch.partNumber}/${batch.totalParts}`;
+  return `${resolved} (Part ${batch.partNumber}/${batch.totalParts})`;
 }
 
 export function joinWindowsOrPosixPath(folder: string, fileName: string): string {
