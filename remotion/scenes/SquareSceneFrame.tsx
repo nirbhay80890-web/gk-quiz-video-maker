@@ -1,6 +1,7 @@
 import React from "react";
-import {AbsoluteFill, useCurrentFrame, useVideoConfig} from "remotion";
+import {AbsoluteFill, interpolate, spring, useCurrentFrame, useVideoConfig} from "remotion";
 import type {SceneType} from "../types";
+import {detectOverlayProp, type OverlayPropType} from "./detect-scene";
 
 const RiverSquareScene: React.FC = () => {
   const frame = useCurrentFrame();
@@ -664,42 +665,458 @@ const HistorySquareScene: React.FC = () => {
   );
 };
 
-export const SquareSceneFrame: React.FC<{
+const GeneralSquareScene: React.FC = () => {
+  const frame = useCurrentFrame();
+  const {fps} = useVideoConfig();
+  const t = frame / Math.max(1, fps);
+
+  const compassRot = (t * 14) % 360;
+  const ringRotRev = (-t * 10) % 360;
+  const globePhase = t * 0.7;
+  const float1Y = Math.sin(t * 1.4) * 8;
+  const float2Y = Math.cos(t * 1.2 + 0.8) * 7;
+  const float3Y = Math.sin(t * 1.6 + 2.1) * 9;
+
+  return (
+    <svg
+      viewBox="0 0 600 600"
+      width="100%"
+      height="100%"
+      preserveAspectRatio="xMidYMid slice"
+      style={{display: "block"}}
+    >
+      <defs>
+        <linearGradient id="sq-gen-bg" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor="#0f172a" />
+          <stop offset="50%" stopColor="#1e3a8a" />
+          <stop offset="100%" stopColor="#312e81" />
+        </linearGradient>
+        <radialGradient id="sq-gen-glow" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stopColor="#38bdf8" stopOpacity="0.42" />
+          <stop offset="58%" stopColor="#6366f1" stopOpacity="0.16" />
+          <stop offset="100%" stopColor="#0f172a" stopOpacity="0" />
+        </radialGradient>
+        <radialGradient id="sq-gen-globe" cx="35%" cy="32%" r="68%">
+          <stop offset="0%" stopColor="#7dd3fc" />
+          <stop offset="48%" stopColor="#0284c7" />
+          <stop offset="100%" stopColor="#1e3a8a" />
+        </radialGradient>
+      </defs>
+
+      <rect x="0" y="0" width="600" height="600" fill="url(#sq-gen-bg)" />
+      <circle cx="300" cy="290" r="220" fill="url(#sq-gen-glow)" />
+
+      {/* Outer subtle compass ticks */}
+      <g transform={`translate(300, 290) rotate(${compassRot})`} opacity="0.55">
+        <circle cx="0" cy="0" r="172" fill="none" stroke="#93c5fd" strokeWidth="2.5" strokeDasharray="10 14" />
+        {[0, 90, 180, 270].map((deg) => (
+          <g key={deg} transform={`rotate(${deg})`}>
+            <polygon points="0,-188 -7,-168 7,-168" fill="#fde68a" />
+          </g>
+        ))}
+      </g>
+
+      <g transform={`translate(300, 290) rotate(${ringRotRev})`} opacity="0.42">
+        <circle cx="0" cy="0" r="138" fill="none" stroke="#c4b5fd" strokeWidth="2" strokeDasharray="20 12" />
+      </g>
+
+      {/* Rotating globe */}
+      <g transform="translate(300, 290)">
+        <circle cx="0" cy="0" r="102" fill="url(#sq-gen-globe)" stroke="#bae6fd" strokeWidth="3.5" />
+        {/* Latitude lines */}
+        <ellipse cx="0" cy="-42" rx="92" ry="16" fill="none" stroke="#e0f2fe" strokeWidth="2" opacity="0.55" />
+        <ellipse cx="0" cy="0" rx="102" ry="22" fill="none" stroke="#e0f2fe" strokeWidth="2.4" opacity="0.65" />
+        <ellipse cx="0" cy="42" rx="92" ry="16" fill="none" stroke="#e0f2fe" strokeWidth="2" opacity="0.55" />
+        {/* Rotating longitude arcs */}
+        {[0, 1, 2].map((idx) => {
+          const phase = globePhase + (idx * Math.PI) / 3;
+          const rx = Math.max(8, Math.abs(Math.cos(phase)) * 100);
+          return (
+            <ellipse
+              key={idx}
+              cx="0"
+              cy="0"
+              rx={rx}
+              ry="102"
+              fill="none"
+              stroke="#e0f2fe"
+              strokeWidth="2.2"
+              opacity={0.3 + 0.35 * Math.abs(Math.sin(phase))}
+            />
+          );
+        })}
+        {/* Soft highlight */}
+        <ellipse cx="-32" cy="-36" rx="28" ry="14" fill="#ffffff" opacity="0.22" transform="rotate(-24)" />
+      </g>
+
+      {/* Subtle floating GK icons */}
+      {/* Top-left sparkle / star */}
+      <g transform={`translate(112, ${176 + float1Y})`} opacity="0.82">
+        <path d="M 0 -16 L 4.5 -4.5 L 16 0 L 4.5 4.5 L 0 16 L -4.5 4.5 L -16 0 L -4.5 -4.5 Z" fill="#fde68a" />
+      </g>
+
+      {/* Right floating book icon */}
+      <g transform={`translate(492, ${215 + float2Y})`} opacity="0.76">
+        <rect x="-20" y="-14" width="40" height="28" rx="5" fill="#1e293b" stroke="#7dd3fc" strokeWidth="2.5" />
+        <line x1="0" y1="-12" x2="0" y2="12" stroke="#7dd3fc" strokeWidth="2" />
+        <line x1="-13" y1="-5" x2="-4" y2="-5" stroke="#bae6fd" strokeWidth="2" strokeLinecap="round" />
+        <line x1="4" y1="-5" x2="13" y2="-5" stroke="#bae6fd" strokeWidth="2" strokeLinecap="round" />
+        <line x1="-13" y1="3" x2="-4" y2="3" stroke="#bae6fd" strokeWidth="2" strokeLinecap="round" />
+        <line x1="4" y1="3" x2="13" y2="3" stroke="#bae6fd" strokeWidth="2" strokeLinecap="round" />
+      </g>
+
+      {/* Bottom-left lightbulb dot */}
+      <g transform={`translate(120, ${408 + float3Y})`} opacity="0.78">
+        <circle cx="0" cy="-4" r="14" fill="#fef08a" opacity="0.28" />
+        <circle cx="0" cy="-4" r="9" fill="#fde047" />
+        <rect x="-4.5" y="5" width="9" height="6" rx="2" fill="#e2e8f0" />
+      </g>
+
+      {/* Bottom-right small compass star */}
+      <g transform={`translate(476, ${392 + float1Y * -0.8})`} opacity="0.74">
+        <circle cx="0" cy="0" r="16" fill="none" stroke="#a5b4fc" strokeWidth="2.2" />
+        <polygon points="0,-10 3,0 0,10 -3,0" fill="#f8fafc" />
+        <polygon points="-10,0 0,-3 10,0 0,3" fill="#93c5fd" />
+      </g>
+    </svg>
+  );
+};
+
+const SCENE_TOPIC_META: Record<SceneType, {label: string; accent: string}> = {
+  river: {label: "नदी", accent: "#38bdf8"},
+  dam: {label: "बाँध", accent: "#60a5fa"},
+  sea: {label: "सागर", accent: "#0ea5e9"},
+  mountain: {label: "पर्वत", accent: "#4ade80"},
+  space: {label: "अंतरिक्ष", accent: "#a78bfa"},
+  tech: {label: "तकनीक", accent: "#22d3ee"},
+  history: {label: "इतिहास", accent: "#fbbf24"},
+  general: {label: "सामान्य ज्ञान", accent: "#93c5fd"},
+};
+
+const OverlayPropLayer: React.FC<{
+  prop: OverlayPropType;
+  isUrgent: boolean;
+}> = ({prop, isUrgent}) => {
+  const frame = useCurrentFrame();
+  const {fps} = useVideoConfig();
+  const t = frame / Math.max(1, fps);
+  const speed = isUrgent ? 1.55 : 1;
+
+  const enter = spring({
+    frame,
+    fps,
+    config: {damping: 14, stiffness: 160, mass: 0.7},
+  });
+
+  if (prop === "scale") {
+    const draw = interpolate(frame, [0, Math.max(1, Math.round(fps * 0.7))], [0, 1], {
+      extrapolateLeft: "clamp",
+      extrapolateRight: "clamp",
+    });
+    const pulse = 1 + Math.sin(t * 3.4 * speed) * 0.04;
+    const lineHalf = 92 * draw;
+    return (
+      <svg
+        viewBox="0 0 600 600"
+        width="100%"
+        height="100%"
+        preserveAspectRatio="xMidYMid slice"
+        style={{position: "absolute", inset: 0, pointerEvents: "none"}}
+      >
+        <g transform={`translate(300, 140) scale(${pulse})`} opacity={0.92 * enter}>
+          <rect x="-126" y="-26" width="252" height="52" rx="26" fill="rgba(15,23,42,0.72)" stroke="#38bdf8" strokeWidth="2.5" />
+          <line x1={-lineHalf} y1="0" x2={lineHalf} y2="0" stroke="#fde047" strokeWidth="4" strokeLinecap="round" />
+          <polyline points={`${-lineHalf + 14},-9 ${-lineHalf},0 ${-lineHalf + 14},9`} fill="none" stroke="#fde047" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />
+          <polyline points={`${lineHalf - 14},-9 ${lineHalf},0 ${lineHalf - 14},9`} fill="none" stroke="#fde047" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />
+          {[-60, -30, 0, 30, 60].map((tx) => (
+            <line
+              key={tx}
+              x1={tx}
+              y1={tx === 0 ? -11 : -6}
+              x2={tx}
+              y2={tx === 0 ? 11 : 6}
+              stroke="#e0f2fe"
+              strokeWidth="2.5"
+              opacity={Math.abs(tx) <= lineHalf ? 0.9 : 0}
+            />
+          ))}
+        </g>
+      </svg>
+    );
+  }
+
+  if (prop === "pin") {
+    const bounceY = Math.abs(Math.sin(t * 3.8 * speed)) * -12;
+    const ripple = (t * 0.9 * speed) % 1;
+    const dropY = interpolate(enter, [0, 1], [-48, 0]);
+    return (
+      <svg
+        viewBox="0 0 600 600"
+        width="100%"
+        height="100%"
+        preserveAspectRatio="xMidYMid slice"
+        style={{position: "absolute", inset: 0, pointerEvents: "none"}}
+      >
+        <g transform="translate(300, 178)" opacity={enter}>
+          <ellipse
+            cx="0"
+            cy="24"
+            rx={16 + ripple * 34}
+            ry={6 + ripple * 10}
+            fill="none"
+            stroke="#fb7185"
+            strokeWidth="3"
+            opacity={(1 - ripple) * 0.78}
+          />
+          <ellipse cx="0" cy="24" rx="14" ry="5" fill="rgba(15,23,42,0.45)" />
+          <g transform={`translate(0, ${dropY + bounceY})`}>
+            <path
+              d="M 0 22 C -18 2 -24 -12 -24 -24 A 24 24 0 1 1 24 -24 C 24 -12 18 2 0 22 Z"
+              fill="#ef4444"
+              stroke="#ffffff"
+              strokeWidth="3"
+            />
+            <circle cx="0" cy="-24" r="9" fill="#fef2f2" />
+          </g>
+        </g>
+      </svg>
+    );
+  }
+
+  if (prop === "timeline") {
+    const progress = (t * 0.42 * speed) % 1;
+    const dotX = -96 + progress * 192;
+    return (
+      <svg
+        viewBox="0 0 600 600"
+        width="100%"
+        height="100%"
+        preserveAspectRatio="xMidYMid slice"
+        style={{position: "absolute", inset: 0, pointerEvents: "none"}}
+      >
+        <g transform="translate(300, 140)" opacity={0.94 * enter}>
+          <rect x="-132" y="-26" width="264" height="52" rx="26" fill="rgba(15,23,42,0.74)" stroke="#fbbf24" strokeWidth="2.5" />
+          <line x1="-98" y1="0" x2="98" y2="0" stroke="#94a3b8" strokeWidth="4" strokeLinecap="round" />
+          <line x1="-98" y1="0" x2={dotX} y2="0" stroke="#fbbf24" strokeWidth="4" strokeLinecap="round" />
+          {[-96, -48, 0, 48, 96].map((tx) => (
+            <g key={tx}>
+              <line x1={tx} y1="-9" x2={tx} y2="9" stroke="#fde68a" strokeWidth="2.5" />
+              <circle cx={tx} cy="0" r="3.2" fill={tx <= dotX ? "#fbbf24" : "#475569"} />
+            </g>
+          ))}
+          <circle cx={dotX} cy="0" r="8" fill="#fef08a" stroke="#b45309" strokeWidth="2.5" />
+        </g>
+      </svg>
+    );
+  }
+
+  // medal
+  const pop = spring({
+    frame,
+    fps,
+    config: {damping: 10, stiffness: 190, mass: 0.6},
+  });
+  const rayRot = (t * 22 * speed) % 360;
+  return (
+    <svg
+      viewBox="0 0 600 600"
+      width="100%"
+      height="100%"
+      preserveAspectRatio="xMidYMid slice"
+      style={{position: "absolute", inset: 0, pointerEvents: "none"}}
+    >
+      <g transform={`translate(300, 152) scale(${0.7 + 0.3 * pop})`} opacity={pop}>
+        <g transform={`rotate(${rayRot})`} opacity="0.55">
+          {[0, 45, 90, 135, 180, 225, 270, 315].map((deg) => (
+            <line
+              key={deg}
+              x1="0"
+              y1="-32"
+              x2="0"
+              y2="-46"
+              stroke="#fde68a"
+              strokeWidth="3.5"
+              strokeLinecap="round"
+              transform={`rotate(${deg})`}
+            />
+          ))}
+        </g>
+        <polygon points="-14,16 -22,42 -8,34 0,44 0,18" fill="#dc2626" />
+        <polygon points="14,16 22,42 8,34 0,44 0,18" fill="#b91c1c" />
+        <circle cx="0" cy="0" r="24" fill="#fbbf24" stroke="#fffbeb" strokeWidth="3.5" />
+        <circle cx="0" cy="0" r="16" fill="#f59e0b" />
+        <polygon
+          points="0,-10 3,-3 10,-2 5,3 6,10 0,6 -6,10 -5,3 -10,-2 -3,-3"
+          fill="#fef9c3"
+        />
+      </g>
+    </svg>
+  );
+};
+
+export type SquareSceneFrameProps = {
   scene?: SceneType;
-}> = ({scene = "river"}) => {
+  question?: string;
+  overlayProp?: OverlayPropType | null;
+  isInCountdown?: boolean;
+  countdownSecondsLeft?: number;
+  isRevealed?: boolean;
+  revealSpring?: number;
+};
+
+export const SquareSceneFrame: React.FC<SquareSceneFrameProps> = ({
+  scene = "general",
+  question = "",
+  overlayProp,
+  isInCountdown = false,
+  countdownSecondsLeft = 10,
+  isRevealed = false,
+  revealSpring,
+}) => {
+  const frame = useCurrentFrame();
+  const {fps} = useVideoConfig();
+  const t = frame / Math.max(1, fps);
+
+  const activeProp =
+    overlayProp !== undefined
+      ? overlayProp
+      : question
+        ? detectOverlayProp(question)
+        : null;
+
+  const isLastThreeSec = isInCountdown && countdownSecondsLeft <= 3;
+
+  // 3-phase motion:
+  // 1) Question phase: calm scale 1
+  // 2) Last 3 sec timer phase: smooth interpolate zoom-in (1 -> 1.06) + subtle beat pulse
+  // 3) Reveal phase: crisp spring settle + subtle glow pulse
+  const urgentZoom = isLastThreeSec
+    ? interpolate(countdownSecondsLeft, [3, 0], [1, 1.06], {
+        extrapolateLeft: "clamp",
+        extrapolateRight: "clamp",
+      }) +
+      Math.sin(t * 8.5) * 0.008
+    : 1;
+
+  const revealVal = isRevealed ? (revealSpring ?? 1) : 0;
+  const revealScale = isRevealed
+    ? interpolate(revealVal, [0, 0.5, 1], [1.03, 1.015, 1], {
+        extrapolateLeft: "clamp",
+        extrapolateRight: "clamp",
+      })
+    : 1;
+
+  const sceneScale = isRevealed ? revealScale : urgentZoom;
+  const revealGlowOpacity = isRevealed
+    ? interpolate(revealVal, [0, 1], [0, 0.55], {
+        extrapolateLeft: "clamp",
+        extrapolateRight: "clamp",
+      }) +
+      Math.sin(t * 4.2) * 0.1
+    : 0;
+
+  const meta = SCENE_TOPIC_META[scene] ?? SCENE_TOPIC_META.general;
+
+  let sceneElement: React.ReactNode;
   switch (scene) {
     case "mountain":
-      return (
-        <AbsoluteFill>
-          <MountainSquareScene />
-        </AbsoluteFill>
-      );
+      sceneElement = <MountainSquareScene />;
+      break;
     case "space":
-      return (
-        <AbsoluteFill>
-          <SpaceSquareScene />
-        </AbsoluteFill>
-      );
+      sceneElement = <SpaceSquareScene />;
+      break;
     case "tech":
-      return (
-        <AbsoluteFill>
-          <TechSquareScene />
-        </AbsoluteFill>
-      );
+      sceneElement = <TechSquareScene />;
+      break;
     case "history":
-      return (
-        <AbsoluteFill>
-          <HistorySquareScene />
-        </AbsoluteFill>
-      );
+      sceneElement = <HistorySquareScene />;
+      break;
     case "river":
     case "dam":
     case "sea":
+      sceneElement = <RiverSquareScene />;
+      break;
+    case "general":
     default:
-      return (
-        <AbsoluteFill>
-          <RiverSquareScene />
-        </AbsoluteFill>
-      );
+      sceneElement = <GeneralSquareScene />;
+      break;
   }
+
+  return (
+    <AbsoluteFill style={{overflow: "hidden"}}>
+      {/* Animated scene background with 3-phase scale */}
+      <AbsoluteFill
+        style={{
+          transform: `scale(${sceneScale})`,
+          transformOrigin: "center center",
+        }}
+      >
+        {sceneElement}
+      </AbsoluteFill>
+
+      {/* Question-type pure-SVG overlay prop (subtle, non-cluttered) */}
+      {activeProp ? (
+        <OverlayPropLayer prop={activeProp} isUrgent={isLastThreeSec} />
+      ) : null}
+
+      {/* Reveal-phase subtle glow + bottom answer/fact highlight strip */}
+      {isRevealed ? (
+        <>
+          <AbsoluteFill
+            style={{
+              pointerEvents: "none",
+              boxShadow: `inset 0 0 64px rgba(52, 211, 153, ${Math.max(0, Math.min(0.7, revealGlowOpacity))})`,
+            }}
+          />
+          <div
+            style={{
+              position: "absolute",
+              left: 0,
+              right: 0,
+              bottom: 0,
+              height: "42%",
+              background:
+                "linear-gradient(to top, rgba(15, 23, 42, 0.56), rgba(15, 23, 42, 0))",
+              opacity: interpolate(revealVal, [0, 1], [0, 1], {
+                extrapolateLeft: "clamp",
+                extrapolateRight: "clamp",
+              }),
+              pointerEvents: "none",
+            }}
+          />
+        </>
+      ) : null}
+
+      {/* Dynamic top-left topic chip (stays well clear of top-right timer) */}
+      <div
+        style={{
+          position: "absolute",
+          top: 14,
+          left: 14,
+          maxWidth: "60%",
+          display: "inline-flex",
+          alignItems: "center",
+          gap: 8,
+          padding: "7px 14px",
+          borderRadius: 999,
+          backgroundColor: "rgba(15, 23, 42, 0.72)",
+          border: `2px solid ${meta.accent}`,
+          color: "#f8fafc",
+          fontSize: 22,
+          fontWeight: 700,
+          lineHeight: 1.1,
+          letterSpacing: 0.2,
+          boxShadow: "0 4px 12px rgba(0, 0, 0, 0.28)",
+          pointerEvents: "none",
+        }}
+      >
+        <svg width="12" height="12" viewBox="0 0 12 12" style={{flexShrink: 0}}>
+          <circle cx="6" cy="6" r="5" fill={meta.accent} />
+        </svg>
+        <span style={{whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis"}}>
+          {meta.label}
+        </span>
+      </div>
+    </AbsoluteFill>
+  );
 };

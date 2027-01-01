@@ -61,6 +61,7 @@ const VALID_SCENES = new Set<SceneType>([
   "space",
   "tech",
   "history",
+  "general",
 ]);
 
 function parseSceneValue(raw: string | undefined, questionText: string): SceneType {
@@ -503,7 +504,7 @@ export function buildPreviewVideoProps({
       answerIndex,
       explanation: cleanExplanation || undefined,
       topic: resolveQuestionTopic(q.question, q.topic),
-      scene: q.scene ?? "river",
+      scene: q.scene ?? "general",
       totalStartFrame,
       totalDurationFrames,
       qNumStartFrame: qNumStart,

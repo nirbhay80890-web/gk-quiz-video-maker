@@ -49,7 +49,8 @@ export type SceneType =
   | "mountain"
   | "space"
   | "tech"
-  | "history";
+  | "history"
+  | "general";
 
 export type QuizQuestionInput = {
   id: string;

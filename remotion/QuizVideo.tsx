@@ -1316,7 +1316,14 @@ const QuestionScene: React.FC<{
                     : "0 16px 38px rgba(0, 0, 0, 0.35)",
               }}
             >
-              <SquareSceneFrame scene={question.scene ?? "river"} />
+              <SquareSceneFrame
+                scene={question.scene ?? "general"}
+                question={question.question}
+                isInCountdown={isInCountdown}
+                countdownSecondsLeft={countdownSecondsLeft}
+                isRevealed={isRevealed}
+                revealSpring={revealSpring}
+              />
 
               {/* Last 3s inner red glow */}
               {isInCountdown && countdownSecondsLeft <= 3 ? (

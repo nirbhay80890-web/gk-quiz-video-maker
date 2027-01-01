@@ -1,6 +1,6 @@
 import type {SceneType} from "../types";
 
-const SCENE_KEYWORDS: {scene: Exclude<SceneType, "river" | "dam" | "sea">; words: string[]}[] = [
+const SCENE_KEYWORDS: {scene: Exclude<SceneType, "river" | "dam" | "sea" | "general">; words: string[]}[] = [
   {
     scene: "space",
     words: [
@@ -230,13 +230,91 @@ function matchesKeyword(lowerText: string, keyword: string): boolean {
   return re.test(lowerText);
 }
 
+export type OverlayPropType = "scale" | "pin" | "timeline" | "medal";
+
+const OVERLAY_PROP_KEYWORDS: {prop: OverlayPropType; words: string[]}[] = [
+  {
+    prop: "scale",
+    words: [
+      "सबसे लंबा",
+      "सबसे लंबी",
+      "सबसे बड़ा",
+      "सबसे बड़ी",
+      "सबसे ऊँचा",
+      "सबसे ऊंचा",
+      "सबसे ऊँची",
+      "सबसे ऊंची",
+      "लंबा",
+      "बड़ा",
+      "ऊँचा",
+      "ऊंचा",
+      "longest",
+      "largest",
+      "highest",
+      "tallest",
+      "biggest",
+    ],
+  },
+  {
+    prop: "pin",
+    words: [
+      "कहाँ",
+      "कहां",
+      "राज्य",
+      "राजधानी",
+      "स्थित",
+      "where",
+      "state",
+      "capital",
+      "located",
+    ],
+  },
+  {
+    prop: "timeline",
+    words: [
+      "कब",
+      "साल",
+      "युद्ध",
+      "वर्ष",
+      "when",
+      "year",
+      "battle",
+    ],
+  },
+  {
+    prop: "medal",
+    words: [
+      "प्रथम",
+      "पहले",
+      "पहला",
+      "पहली",
+      "कौन",
+      "पुरस्कार",
+      "first",
+      "who",
+      "award",
+    ],
+  },
+];
+
 export function detectSceneFromQuestion(questionText: string): SceneType {
   const lower = questionText.trim().toLowerCase();
-  if (!lower) return "river";
+  if (!lower) return "general";
   for (const entry of SCENE_KEYWORDS) {
     if (entry.words.some((w) => matchesKeyword(lower, w))) {
       return entry.scene;
     }
   }
-  return "river";
+  return "general";
+}
+
+export function detectOverlayProp(questionText: string): OverlayPropType | null {
+  const lower = questionText.trim().toLowerCase();
+  if (!lower) return null;
+  for (const entry of OVERLAY_PROP_KEYWORDS) {
+    if (entry.words.some((w) => matchesKeyword(lower, w))) {
+      return entry.prop;
+    }
+  }
+  return null;
 }
