@@ -243,7 +243,6 @@ async function fetchWithOneRetry(
 
 function extractCandidates(
   pages: WikimediaPage[],
-  _scene: SceneType,
 ): CandidatePhoto[] {
   const results: CandidatePhoto[] = [];
 
@@ -336,7 +335,6 @@ async function searchUnsplashCandidates(
 
 async function searchWikimediaCandidates(
   query: string,
-  scene: SceneType,
   timeoutMs: number,
 ): Promise<{candidates: CandidatePhoto[]; reason?: string}> {
   const params = new URLSearchParams({
@@ -366,7 +364,7 @@ async function searchWikimediaCandidates(
   }
 
   const pages = Object.values(data.query?.pages ?? {});
-  const candidates = extractCandidates(pages, scene);
+  const candidates = extractCandidates(pages);
   if (candidates.length === 0) {
     return {candidates: [], reason: `0 results for "${query}"`};
   }
@@ -375,7 +373,6 @@ async function searchWikimediaCandidates(
 
 async function fetchCategoryCandidates(
   categoryTitle: string,
-  scene: SceneType,
   timeoutMs: number,
 ): Promise<{candidates: CandidatePhoto[]; reason?: string}> {
   const params = new URLSearchParams({
@@ -405,7 +402,7 @@ async function fetchCategoryCandidates(
   }
 
   const pages = Object.values(data.query?.pages ?? {});
-  const candidates = extractCandidates(pages, scene);
+  const candidates = extractCandidates(pages);
   if (candidates.length === 0) {
     return {candidates: [], reason: `0 files in ${categoryTitle}`};
   }
@@ -562,7 +559,7 @@ export async function fetchAutoRealPhotoForQuestion({
     for (const query of queries) {
       if (searchBusy) break;
       try {
-        const searchRes = await searchWikimediaCandidates(query, resolvedScene, timeoutMs);
+        const searchRes = await searchWikimediaCandidates(query, timeoutMs);
         if (searchRes.reason) {
           lastReason = searchRes.reason;
           if (searchRes.reason.includes("cirrussearch-too-busy")) {
@@ -590,7 +587,7 @@ export async function fetchAutoRealPhotoForQuestion({
       SCENE_COMMONS_CATEGORIES[resolvedScene] ?? SCENE_COMMONS_CATEGORIES.general;
     for (const categoryTitle of categories) {
       try {
-        const catRes = await fetchCategoryCandidates(categoryTitle, resolvedScene, timeoutMs);
+        const catRes = await fetchCategoryCandidates(categoryTitle, timeoutMs);
         if (catRes.reason) lastReason = catRes.reason;
         if (catRes.candidates.length > 0) {
           const picked = await tryPickUnusedCandidate(
