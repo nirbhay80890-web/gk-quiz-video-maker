@@ -271,17 +271,17 @@ async function readOrDownloadAsDataUri(
     return null;
   }
 
-  const buffer = Buffer.from(arrayBuf);
+  const bytes = new Uint8Array(arrayBuf);
   if (cacheDir && cacheFilePath) {
     try {
       await mkdir(cacheDir, {recursive: true});
-      await writeFile(cacheFilePath, buffer);
+      await writeFile(cacheFilePath, bytes);
     } catch {
       // Non-fatal cache write failure
     }
   }
 
-  return `data:${safeMime};base64,${buffer.toString("base64")}`;
+  return `data:${safeMime};base64,${Buffer.from(arrayBuf).toString("base64")}`;
 }
 
 /**
