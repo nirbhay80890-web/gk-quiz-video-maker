@@ -985,50 +985,55 @@ const OverlayPropLayer: React.FC<{
   );
 };
 
-const AnimatedPhotoLayer: React.FC<{src: string}> = ({src}) => {
-  const frame = useCurrentFrame();
-  const {fps} = useVideoConfig();
-  const panDurationFrames = Math.max(1, Math.round(fps * 12));
+const AnimatedPhotoLayer: React.FC<{src: string}> = ({src}) => (
+  <AbsoluteFill style={{backgroundColor: "#0f172a", overflow: "hidden"}}>
+    <Img
+      src={staticFile(src)}
+      style={{
+        width: "100%",
+        height: "100%",
+        objectFit: "cover",
+      }}
+    />
+    {/* Subtle dark vignette for crisp overlay/badge contrast */}
+    <div
+      style={{
+        position: "absolute",
+        inset: 0,
+        background:
+          "radial-gradient(circle at center, rgba(15,23,42,0.04) 45%, rgba(15,23,42,0.42) 100%)",
+        pointerEvents: "none",
+      }}
+    />
+  </AbsoluteFill>
+);
 
-  // Pure-Remotion Ken Burns motion (strictly ascending inputRange, no CSS animations)
-  const kbScale = interpolate(frame, [0, panDurationFrames], [1, 1.08], {
-    extrapolateLeft: "clamp",
-    extrapolateRight: "clamp",
-  });
-  const kbX = interpolate(frame, [0, panDurationFrames], [-1.5, 1.5], {
-    extrapolateLeft: "clamp",
-    extrapolateRight: "clamp",
-  });
-  const kbY = interpolate(frame, [0, panDurationFrames], [-1.0, 1.0], {
-    extrapolateLeft: "clamp",
-    extrapolateRight: "clamp",
-  });
-
-  return (
-    <AbsoluteFill style={{backgroundColor: "#0f172a", overflow: "hidden"}}>
-      <Img
-        src={staticFile(src)}
-        style={{
-          width: "100%",
-          height: "100%",
-          objectFit: "cover",
-          transform: `scale(${kbScale}) translate(${kbX}%, ${kbY}%)`,
-          transformOrigin: "center center",
-        }}
-      />
-      {/* Subtle dark vignette for crisp overlay/badge contrast */}
-      <div
-        style={{
-          position: "absolute",
-          inset: 0,
-          background:
-            "radial-gradient(circle at center, rgba(15,23,42,0.04) 45%, rgba(15,23,42,0.42) 100%)",
-          pointerEvents: "none",
-        }}
-      />
-    </AbsoluteFill>
-  );
-};
+const MOOD_PRESETS = [
+  {
+    name: "morning",
+    tint: "linear-gradient(160deg, rgba(251, 191, 36, 0.14) 0%, rgba(253, 224, 71, 0.05) 55%, rgba(15, 23, 42, 0.06) 100%)",
+    accent: "#10b981", // emerald
+    glowRgb: "16, 185, 129",
+  },
+  {
+    name: "day",
+    tint: "linear-gradient(180deg, rgba(56, 189, 248, 0.08) 0%, rgba(255, 255, 255, 0) 60%, rgba(15, 23, 42, 0.04) 100%)",
+    accent: "#22d3ee", // cyan
+    glowRgb: "34, 211, 238",
+  },
+  {
+    name: "sunset",
+    tint: "linear-gradient(165deg, rgba(249, 115, 22, 0.16) 0%, rgba(245, 158, 11, 0.08) 55%, rgba(124, 45, 18, 0.10) 100%)",
+    accent: "#f59e0b", // amber
+    glowRgb: "245, 158, 11",
+  },
+  {
+    name: "night",
+    tint: "linear-gradient(180deg, rgba(49, 46, 129, 0.18) 0%, rgba(30, 27, 75, 0.10) 60%, rgba(2, 6, 23, 0.18) 100%)",
+    accent: "#14b8a6", // teal
+    glowRgb: "20, 184, 166",
+  },
+] as const;
 
 const AMBIENT_PARTICLES = [
   {x: 68, y: 112, r: 3.2, sx: 11, sy: -14, p: 0.4, c: "#fef9c3"},
@@ -1041,11 +1046,15 @@ const AMBIENT_PARTICLES = [
   {x: 468, y: 468, r: 3.0, sx: -11, sy: -14, p: 1.3, c: "#e0f2fe"},
 ];
 
-const AmbientParticlesLayer: React.FC<{isUrgent: boolean}> = ({isUrgent}) => {
+const AmbientParticlesLayer: React.FC<{isUrgent: boolean; seed: number}> = ({isUrgent, seed}) => {
   const frame = useCurrentFrame();
   const {fps} = useVideoConfig();
   const t = frame / Math.max(1, fps);
-  const speed = isUrgent ? 1.45 : 1;
+  const speedFactor = 0.88 + (seed % 4) * 0.1;
+  const speed = (isUrgent ? 1.45 : 1) * speedFactor;
+  const xOffset = (seed * 137) % 600;
+  const yOffset = (seed * 89) % 600;
+  const phaseOffset = seed * 1.15;
 
   return (
     <svg
@@ -1056,11 +1065,16 @@ const AmbientParticlesLayer: React.FC<{isUrgent: boolean}> = ({isUrgent}) => {
       style={{position: "absolute", inset: 0, pointerEvents: "none"}}
     >
       {AMBIENT_PARTICLES.map((pt, idx) => {
-        const driftX = pt.x + Math.sin(t * 0.55 * speed + pt.p) * 18 + ((t * pt.sx * speed) % 600);
-        const rawY = pt.y + t * pt.sy * speed;
+        const driftX =
+          pt.x +
+          xOffset +
+          Math.sin(t * 0.55 * speed + pt.p + phaseOffset) * 18 +
+          ((t * pt.sx * speed) % 600);
+        const rawY = pt.y + yOffset + t * pt.sy * speed;
         const wrappedX = ((driftX % 600) + 600) % 600;
         const wrappedY = ((rawY % 600) + 600) % 600;
-        const shimmer = 0.22 + 0.38 * (0.5 + 0.5 * Math.sin(t * 2.1 * speed + pt.p));
+        const shimmer =
+          0.22 + 0.38 * (0.5 + 0.5 * Math.sin(t * 2.1 * speed + pt.p + phaseOffset));
         return (
           <circle
             key={idx}
@@ -1080,6 +1094,7 @@ export type SquareSceneFrameProps = {
   scene?: SceneType;
   image?: string;
   question?: string;
+  questionIndex?: number;
   overlayProp?: OverlayPropType | null;
   isInCountdown?: boolean;
   countdownSecondsLeft?: number;
@@ -1091,6 +1106,7 @@ export const SquareSceneFrame: React.FC<SquareSceneFrameProps> = ({
   scene,
   image,
   question = "",
+  questionIndex = 0,
   overlayProp,
   isInCountdown = false,
   countdownSecondsLeft = 10,
@@ -1101,18 +1117,25 @@ export const SquareSceneFrame: React.FC<SquareSceneFrameProps> = ({
   const {fps} = useVideoConfig();
   const safeFps = Math.max(2, Math.round(fps));
   const t = frame / safeFps;
+  const safeIndex = Math.abs(Math.trunc(Number.isFinite(questionIndex) ? questionIndex : 0));
+  const variant = safeIndex % 4;
+  const mood = MOOD_PRESETS[variant];
 
   // Priority order:
   // 1) Explicit CSV `image` -> AnimatedPhotoLayer
   // 2) Explicit CSV `scene` -> matching SVG scene
-  // 3) Keyword match -> registered GK photo (if any) OR matching SVG scene
+  // 3) Keyword match -> registered GK photo (round-robin if array) OR matching SVG scene
   // 4) Fallback -> "general" SVG scene
   const explicitImage = normalizeGkImagePath(image);
-  const keywordImage = !explicitImage && !scene ? resolveGkImageFromQuestion(question) : undefined;
+  const keywordImage =
+    !explicitImage && !scene ? resolveGkImageFromQuestion(question, safeIndex) : undefined;
   const activeImageSrc = explicitImage ?? keywordImage;
 
   const detectedScene: SceneType = question ? detectSceneFromQuestion(question) : "general";
   const resolvedScene: SceneType = scene ?? detectedScene;
+
+  // Safe horizontal flip ONLY on pure non-text SVG background layer (never photos, chip, timer, or text)
+  const flipSvgBg = !activeImageSrc && safeIndex % 2 === 1;
 
   const activeProp =
     overlayProp !== undefined
@@ -1122,6 +1145,38 @@ export const SquareSceneFrame: React.FC<SquareSceneFrameProps> = ({
         : null;
 
   const isLastThreeSec = isInCountdown && countdownSecondsLeft <= 3;
+
+  // 4 Camera Motion Presets (questionIndex % 4), applied to BOTH SVG scenes and AnimatedPhotoLayer
+  const motionDurationFrames = Math.max(1, Math.round(safeFps * 12));
+  let camScale = 1.02;
+  let camPanX = 0; // percent
+  if (variant === 0) {
+    // 0: slow zoom-in (1.0 -> 1.09)
+    camScale = interpolate(frame, [0, motionDurationFrames], [1.0, 1.09], {
+      extrapolateLeft: "clamp",
+      extrapolateRight: "clamp",
+    });
+  } else if (variant === 1) {
+    // 1: smooth left -> right pan with slight overscan (1.07)
+    camScale = 1.07;
+    camPanX = interpolate(frame, [0, motionDurationFrames], [-2.8, 2.8], {
+      extrapolateLeft: "clamp",
+      extrapolateRight: "clamp",
+    });
+  } else if (variant === 2) {
+    // 2: slow zoom-out (1.09 -> 1.0)
+    camScale = interpolate(frame, [0, motionDurationFrames], [1.09, 1.0], {
+      extrapolateLeft: "clamp",
+      extrapolateRight: "clamp",
+    });
+  } else {
+    // 3: smooth right -> left pan with slight overscan (1.07)
+    camScale = 1.07;
+    camPanX = interpolate(frame, [0, motionDurationFrames], [2.8, -2.8], {
+      extrapolateLeft: "clamp",
+      extrapolateRight: "clamp",
+    });
+  }
 
   // Tick-synced micro-action (every 1s tick during countdown)
   const tickFrame = frame % safeFps;
@@ -1152,27 +1207,24 @@ export const SquareSceneFrame: React.FC<SquareSceneFrameProps> = ({
   const fgParallaxX = Math.sin(t * 0.45) * 8;
   const fgParallaxY = Math.cos(t * 0.38) * 5.5;
 
-  // 3-phase motion:
-  // 1) Question phase: calm scale 1.02 (slight overscan for clean parallax drift)
-  // 2) Last 3 sec timer phase: smooth interpolate zoom-in (1.02 -> 1.07) + tick beat
-  // 3) Reveal phase: crisp spring settle + subtle glow pulse
-  const urgentZoom = isLastThreeSec
-    ? interpolate(countdownSecondsLeft, [0, 3], [1.07, 1.02], {
+  // 3-phase tension/reveal multipliers combined cleanly with camera preset
+  const urgentZoomMult = isLastThreeSec
+    ? interpolate(countdownSecondsLeft, [0, 3], [1.055, 1], {
         extrapolateLeft: "clamp",
         extrapolateRight: "clamp",
       }) +
-      Math.sin(t * 8.5) * 0.008
-    : 1.02;
+      Math.sin(t * 8.5) * 0.006
+    : 1;
 
   const revealVal = isRevealed ? (revealSpring ?? 1) : 0;
-  const revealScale = isRevealed
-    ? interpolate(revealVal, [0, 0.5, 1], [1.05, 1.03, 1.02], {
+  const revealScaleMult = isRevealed
+    ? interpolate(revealVal, [0, 0.5, 1], [1.03, 1.012, 1], {
         extrapolateLeft: "clamp",
         extrapolateRight: "clamp",
       })
-    : 1.02;
+    : 1;
 
-  const sceneScale = (isRevealed ? revealScale : urgentZoom) * tickBeatScale;
+  const sceneScale = camScale * (isRevealed ? revealScaleMult : urgentZoomMult) * tickBeatScale;
   const revealGlowOpacity = isRevealed
     ? interpolate(revealVal, [0, 1], [0, 0.55], {
         extrapolateLeft: "clamp",
@@ -1198,6 +1250,7 @@ export const SquareSceneFrame: React.FC<SquareSceneFrameProps> = ({
   });
 
   const meta = SCENE_TOPIC_META[resolvedScene] ?? SCENE_TOPIC_META.general;
+  const chipAccent = mood.accent;
 
   let sceneElement: React.ReactNode;
   if (activeImageSrc) {
@@ -1272,20 +1325,30 @@ export const SquareSceneFrame: React.FC<SquareSceneFrameProps> = ({
 
   return (
     <AbsoluteFill style={{overflow: "hidden"}}>
-      {/* Animated scene background with 3-phase scale + tick beat + parallax + subtle last-3s micro-shake */}
+      {/* Animated scene background with 4-preset camera motion + 3-phase scale + tick beat + parallax + safe SVG-only flip */}
       <AbsoluteFill
         style={{
-          transform: `translate3d(${bgParallaxX + microShakeX}px, ${bgParallaxY}px, 0) scale(${sceneScale})`,
+          transform: `translate3d(${bgParallaxX + microShakeX}px, ${bgParallaxY}px, 0) translateX(${camPanX}%) scale(${sceneScale}) scaleX(${flipSvgBg ? -1 : 1})`,
           transformOrigin: "center center",
         }}
       >
         {sceneElement}
       </AbsoluteFill>
 
-      {/* Ambient drifting dust/spark particles over both SVG scenes and photos */}
-      <AmbientParticlesLayer isUrgent={isLastThreeSec} />
+      {/* Time-of-day subtle mood tint overlay (low opacity for readability) */}
+      <div
+        style={{
+          position: "absolute",
+          inset: 0,
+          background: mood.tint,
+          pointerEvents: "none",
+        }}
+      />
 
-      {/* Question-type pure-SVG overlay prop with slightly more responsive foreground parallax */}
+      {/* Ambient drifting dust/spark particles (seeded per questionIndex) */}
+      <AmbientParticlesLayer isUrgent={isLastThreeSec} seed={safeIndex} />
+
+      {/* Question-type pure-SVG overlay prop (never flipped) with slightly more responsive foreground parallax */}
       {activeProp ? (
         <AbsoluteFill
           style={{
@@ -1315,12 +1378,12 @@ export const SquareSceneFrame: React.FC<SquareSceneFrameProps> = ({
             pointerEvents: "none",
             boxShadow: isLastThreeSec
               ? `inset 0 0 68px rgba(239, 68, 68, ${tickGlowOpacity}), inset 0 0 0 3px rgba(248, 113, 113, ${Math.min(0.85, tickGlowOpacity + 0.15)})`
-              : `inset 0 0 32px rgba(56, 189, 248, ${tickGlowOpacity})`,
+              : `inset 0 0 32px rgba(${mood.glowRgb}, ${tickGlowOpacity})`,
           }}
         />
       ) : null}
 
-      {/* Reveal-phase expanding center-to-edge glow ring + emerald edge pulse + slide-up bottom strip */}
+      {/* Reveal-phase expanding center-to-edge glow ring + cycled accent edge pulse + slide-up bottom strip */}
       {isRevealed ? (
         <>
           <svg
@@ -1335,7 +1398,7 @@ export const SquareSceneFrame: React.FC<SquareSceneFrameProps> = ({
               cy="300"
               r={revealRingRadius}
               fill="none"
-              stroke="#6ee7b7"
+              stroke={chipAccent}
               strokeWidth="10"
               opacity={revealRingOpacity}
             />
@@ -1343,7 +1406,7 @@ export const SquareSceneFrame: React.FC<SquareSceneFrameProps> = ({
           <AbsoluteFill
             style={{
               pointerEvents: "none",
-              boxShadow: `inset 0 0 64px rgba(52, 211, 153, ${Math.max(0, Math.min(0.7, revealGlowOpacity))})`,
+              boxShadow: `inset 0 0 64px rgba(${mood.glowRgb}, ${Math.max(0, Math.min(0.7, revealGlowOpacity))})`,
             }}
           />
           <div
@@ -1366,7 +1429,7 @@ export const SquareSceneFrame: React.FC<SquareSceneFrameProps> = ({
         </>
       ) : null}
 
-      {/* Dynamic top-left topic chip (stays well clear of top-right timer) */}
+      {/* Dynamic top-left topic chip (never flipped, stays well clear of top-right timer) */}
       <div
         style={{
           position: "absolute",
@@ -1379,7 +1442,7 @@ export const SquareSceneFrame: React.FC<SquareSceneFrameProps> = ({
           padding: "7px 14px",
           borderRadius: 999,
           backgroundColor: "rgba(15, 23, 42, 0.76)",
-          border: `2px solid ${meta.accent}`,
+          border: `2px solid ${chipAccent}`,
           color: "#f8fafc",
           fontSize: 22,
           fontWeight: 700,
@@ -1390,7 +1453,7 @@ export const SquareSceneFrame: React.FC<SquareSceneFrameProps> = ({
         }}
       >
         <svg width="12" height="12" viewBox="0 0 12 12" style={{flexShrink: 0}}>
-          <circle cx="6" cy="6" r="5" fill={meta.accent} />
+          <circle cx="6" cy="6" r="5" fill={chipAccent} />
         </svg>
         <span style={{whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis"}}>
           {meta.label}

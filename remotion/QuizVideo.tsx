@@ -1320,6 +1320,7 @@ const QuestionScene: React.FC<{
                 scene={question.scene}
                 image={question.image}
                 question={question.question}
+                questionIndex={Math.max(0, question.index - 1)}
                 isInCountdown={isInCountdown}
                 countdownSecondsLeft={countdownSecondsLeft}
                 isRevealed={isRevealed}

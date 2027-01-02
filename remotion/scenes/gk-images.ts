@@ -1,7 +1,7 @@
 export type GkImageEntry = {
-  /** Path relative to `public/` (e.g. "gk-images/taj-mahal.webp"). */
-  src: string;
-  /** Hindi/English keywords that map a question to this photo. */
+  /** Path(s) relative to `public/` (e.g. "gk-images/river-1.webp" or ["gk-images/river-1.webp", "gk-images/river-2.webp"]). */
+  src: string | string[];
+  /** Hindi/English keywords that map a question to this photo(s). */
   keywords: string[];
 };
 
@@ -9,6 +9,9 @@ export type GkImageEntry = {
  * Optional GK photo registry.
  * Add `.webp` images (~100-200 KB) inside `public/gk-images/` and uncomment/add entries here.
  * Empty folder & empty registry are completely build-safe (falls back to pure-SVG scenes).
+ *
+ * Multi-photo round-robin example:
+ *   {src: ["gk-images/river-1.webp", "gk-images/river-2.webp", "gk-images/river-3.webp"], keywords: ["नदी", "river"]},
  *
  * All 22 category filename slots:
  *   {src: "gk-images/river.webp", keywords: ["नदी", "river"]},
@@ -78,12 +81,23 @@ export function normalizeGkImagePath(raw: string | undefined): string | undefine
  * Looks up a registered GK photo matching the given question text.
  * Returns `undefined` when no entry matches (or when the registry is empty).
  */
-export function resolveGkImageFromQuestion(questionText: string): string | undefined {
+export function resolveGkImageFromQuestion(
+  questionText: string,
+  questionIndex = 0,
+): string | undefined {
   if (GK_IMAGE_REGISTRY.length === 0) return undefined;
   const lower = questionText.trim().toLowerCase();
   if (!lower) return undefined;
+  const safeIndex = Math.abs(Math.trunc(Number.isFinite(questionIndex) ? questionIndex : 0));
   for (const entry of GK_IMAGE_REGISTRY) {
     if (entry.keywords.some((kw) => matchesImageKeyword(lower, kw))) {
+      if (Array.isArray(entry.src)) {
+        const list = entry.src
+          .map((item) => normalizeGkImagePath(item))
+          .filter((item): item is string => Boolean(item));
+        if (list.length === 0) return undefined;
+        return list[safeIndex % list.length];
+      }
       return normalizeGkImagePath(entry.src);
     }
   }
