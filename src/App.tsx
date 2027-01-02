@@ -207,6 +207,7 @@ export const App: React.FC = () => {
   const [topicImageSrc, setTopicImageSrc] = useState<string | null>(null);
   const [topicImageName, setTopicImageName] = useState<string | null>(null);
   const [showExplanation, setShowExplanation] = useState(false);
+  const [autoRealPhotos, setAutoRealPhotos] = useState(true);
   const [shuffleOptions, setShuffleOptions] = useState(false);
   const [profiles, setProfiles] = useState<ChannelProfile[]>(loadProfiles);
   const [selectedProfileId, setSelectedProfileId] = useState<string>("");
@@ -736,6 +737,7 @@ export const App: React.FC = () => {
             speakQuestionNumber,
             countdownSeconds,
             showExplanation,
+            autoRealPhotos,
             voiceId,
             customIntroAudioPath,
             customOutroAudioPath,
@@ -861,6 +863,7 @@ export const App: React.FC = () => {
         speakQuestionNumber,
         countdownSeconds,
         showExplanation,
+        autoRealPhotos,
         voiceId,
         customIntroAudioPath,
         customOutroAudioPath,
@@ -1650,6 +1653,26 @@ export const App: React.FC = () => {
                     <span
                       className={`block w-3.5 h-3.5 rounded-full bg-white absolute top-[3px] ${
                         showExplanation ? "left-[22px]" : "left-[3px]"
+                      }`}
+                    />
+                  </button>
+                </div>
+                <div className="flex items-center gap-2 bg-slate-950/70 border border-slate-800 rounded-lg px-2.5 py-1">
+                  <span className="text-[11px] font-bold text-slate-200">
+                    Auto Real Photos (Wikimedia)
+                  </span>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={autoRealPhotos}
+                    onClick={() => setAutoRealPhotos((v) => !v)}
+                    className={`relative w-10 h-5 rounded-full cursor-pointer ${
+                      autoRealPhotos ? "bg-emerald-500" : "bg-slate-700"
+                    }`}
+                  >
+                    <span
+                      className={`block w-3.5 h-3.5 rounded-full bg-white absolute top-[3px] ${
+                        autoRealPhotos ? "left-[22px]" : "left-[3px]"
                       }`}
                     />
                   </button>

@@ -558,6 +558,8 @@ ipcMain.handle(
       speakQuestionNumber: input.speakQuestionNumber ?? false,
       countdownSeconds: input.countdownSeconds,
       showExplanation: input.showExplanation ?? false,
+      autoRealPhotos: input.autoRealPhotos ?? true,
+      imageCacheDir: path.join(app.getPath("userData"), "gk-image-cache"),
       voiceId: input.voiceId,
       customIntroAudioPath: input.customIntroAudioPath ?? null,
       customOutroAudioPath: input.customOutroAudioPath ?? null,

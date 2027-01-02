@@ -37,6 +37,7 @@ export type RenderRequest = {
   speakQuestionNumber: boolean;
   countdownSeconds?: CountdownSeconds;
   showExplanation?: boolean;
+  autoRealPhotos?: boolean;
   voiceId?: VoiceId;
   customIntroAudioPath?: string | null;
   customOutroAudioPath?: string | null;

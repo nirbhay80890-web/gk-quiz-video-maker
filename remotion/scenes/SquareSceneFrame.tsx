@@ -985,10 +985,18 @@ const OverlayPropLayer: React.FC<{
   );
 };
 
+function resolveRenderableImageSrc(src: string): string {
+  const trimmed = src.trim();
+  if (/^(data:image\/|https?:\/\/)/i.test(trimmed)) {
+    return trimmed;
+  }
+  return staticFile(trimmed);
+}
+
 const AnimatedPhotoLayer: React.FC<{src: string}> = ({src}) => (
   <AbsoluteFill style={{backgroundColor: "#0f172a", overflow: "hidden"}}>
     <Img
-      src={staticFile(src)}
+      src={resolveRenderableImageSrc(src)}
       style={{
         width: "100%",
         height: "100%",
@@ -1126,7 +1134,10 @@ export const SquareSceneFrame: React.FC<SquareSceneFrameProps> = ({
   // 2) Explicit CSV `scene` -> matching SVG scene
   // 3) Keyword match -> registered GK photo (round-robin if array) OR matching SVG scene
   // 4) Fallback -> "general" SVG scene
-  const explicitImage = normalizeGkImagePath(image);
+  const rawTrimmedImage = (image ?? "").trim();
+  const explicitImage = /^(data:image\/|https?:\/\/)/i.test(rawTrimmedImage)
+    ? rawTrimmedImage
+    : normalizeGkImagePath(image);
   const keywordImage =
     !explicitImage && !scene ? resolveGkImageFromQuestion(question, safeIndex) : undefined;
   const activeImageSrc = explicitImage ?? keywordImage;

@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import type {AddressInfo} from "node:net";
 import {resolveQuestionTopic} from "../remotion/backgrounds/detect-topic";
+import {fetchAutoRealPhotoForQuestion} from "./auto-image-fetcher";
 import {
   DEFAULT_BRAND_LOGO_STATIC,
   DEFAULT_BRAND_NAME,
@@ -158,6 +159,8 @@ export async function prepareQuizVideoJob({
   speakQuestionNumber = false,
   countdownSeconds = DEFAULT_COUNTDOWN_SECONDS,
   showExplanation = false,
+  autoRealPhotos = true,
+  imageCacheDir = null,
   customIntroAudioPath = null,
   customOutroAudioPath = null,
   bgMusicEnabled = true,
@@ -185,6 +188,8 @@ export async function prepareQuizVideoJob({
   speakQuestionNumber?: boolean;
   countdownSeconds?: CountdownSeconds;
   showExplanation?: boolean;
+  autoRealPhotos?: boolean;
+  imageCacheDir?: string | null;
   customIntroAudioPath?: string | null;
   customOutroAudioPath?: string | null;
   bgMusicEnabled?: boolean;
@@ -205,6 +210,8 @@ export async function prepareQuizVideoJob({
 }> {
   const {width: targetWidth, height: targetHeight} =
     getDimensionsForAspectRatio(aspectRatio);
+  const usedPhotoUrls = new Set<string>();
+  let photoFallbackCount = 0;
   const safeCountdownSec: CountdownSeconds =
     countdownSeconds === 5 || countdownSeconds === 10
       ? countdownSeconds
@@ -501,6 +508,27 @@ export async function prepareQuizVideoJob({
       const totalStartFrame = globalCursorFrames;
       const totalDurationFrames = relCursor;
 
+      // Priority order for 9:16 visual frame (16:9 untouched):
+      // 1) Explicit CSV `image` -> keep as-is
+      // 2) autoRealPhotos ON -> fetch unique Wikimedia Commons real photo (data URI)
+      // 3) Offline / API failure / OFF -> undefined (SquareSceneFrame uses 22-topic SVG / "general")
+      let resolvedImage = q.image;
+      if (aspectRatio === "9:16" && !resolvedImage && autoRealPhotos) {
+        onStatus?.(`सवाल ${index}/${questions.length} के लिए real photo ढूँढी जा रही है...`);
+        const fetched = await fetchAutoRealPhotoForQuestion({
+          question: q.question,
+          scene: q.scene,
+          answerText: q.options[answerIndex],
+          usedUrls: usedPhotoUrls,
+          cacheDir: imageCacheDir,
+        });
+        if (fetched) {
+          resolvedImage = fetched;
+        } else {
+          photoFallbackCount += 1;
+        }
+      }
+
       preparedQuestions.push({
         index,
         question: q.question,
@@ -509,6 +537,8 @@ export async function prepareQuizVideoJob({
         answerIndex,
         explanation: cleanExplanation || undefined,
         topic: resolveQuestionTopic(q.question, q.topic),
+        scene: q.scene,
+        image: resolvedImage,
         totalStartFrame,
         totalDurationFrames,
         qNumStartFrame,
@@ -535,6 +565,12 @@ export async function prepareQuizVideoJob({
       globalCursorFrames +=
         totalDurationFrames +
         (isLastQuestion ? 0 : toFrames(GAP_BETWEEN_QUESTIONS_SEC));
+    }
+
+    if (photoFallbackCount > 0) {
+      onStatus?.(
+        `सूचना: ${photoFallbackCount} सवाल के लिए online photo नहीं मिली — animated SVG scene fallback use हुआ।`,
+      );
     }
 
     // Optional Outro (custom recorded audio OR Edge TTS)

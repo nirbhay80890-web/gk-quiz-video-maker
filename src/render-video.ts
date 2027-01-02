@@ -130,6 +130,8 @@ export const renderVideo = async ({
   speakQuestionNumber = false,
   countdownSeconds = DEFAULT_COUNTDOWN_SECONDS,
   showExplanation = false,
+  autoRealPhotos = true,
+  imageCacheDir = null,
   voiceId = DEFAULT_VOICE_ID,
   customIntroAudioPath = null,
   customOutroAudioPath = null,
@@ -158,6 +160,8 @@ export const renderVideo = async ({
   speakQuestionNumber?: boolean;
   countdownSeconds?: CountdownSeconds;
   showExplanation?: boolean;
+  autoRealPhotos?: boolean;
+  imageCacheDir?: string | null;
   voiceId?: VoiceId;
   customIntroAudioPath?: string | null;
   customOutroAudioPath?: string | null;
@@ -215,6 +219,8 @@ export const renderVideo = async ({
       speakQuestionNumber,
       countdownSeconds,
       showExplanation,
+      autoRealPhotos,
+      imageCacheDir,
       voice: voiceId,
       customIntroAudioPath,
       customOutroAudioPath,
