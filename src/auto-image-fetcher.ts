@@ -5,11 +5,13 @@ import {detectSceneFromQuestion} from "../remotion/scenes/detect-scene";
 import type {SceneType} from "../remotion/types";
 
 const WIKIMEDIA_API_ENDPOINT = "https://commons.wikimedia.org/w/api.php";
+const UNSPLASH_API_ENDPOINT = "https://api.unsplash.com/search/photos";
 const USER_AGENT =
   "GKQuizVideoMaker/1.0 (https://github.com/nirbhay80890-web/gk-quiz-video-maker; electron-desktop)";
 const DEFAULT_TIMEOUT_MS = 7000;
 const MAX_IMAGE_BYTES = 2.5 * 1024 * 1024; // 2.5 MB cap for Remotion props safety
-const ALLOWED_MIME_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
+const ALLOWED_DOWNLOAD_MIME_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
+const ALLOWED_WIKIMEDIA_MIME_TYPES = new Set(["image/jpeg"]);
 
 const SCENE_SEARCH_HINTS: Record<SceneType, string[]> = {
   river: ["Indian river", "river landscape India", "waterfall river"],
@@ -113,7 +115,7 @@ const HINDI_ENTITY_MAP: Array<[string, string]> = [
 ];
 
 const EXCLUDE_TITLE_RE =
-  /\b(icon|logo|flag|coat[_ ]of[_ ]arms|diagram|chart|locator|seal|stamp|signature|coin|vector|symbol|emblem|banner|poster|pdf|djvu)\b/i;
+  /\b(map|chart|diagram|table|graph|basin|locator|district|census|list|logo|flag|coat|seal|icon|symbol|plan|schema|sketch|drawing|poster|stamp|coin|emblem|blank|outline|hydrograph|watershed|tributaries|signature|vector|banner|pdf|djvu)\b/i;
 
 const LATIN_STOPWORDS = new Set([
   "the", "and", "for", "with", "from", "that", "this", "what", "which", "where",
@@ -241,28 +243,27 @@ async function fetchWithOneRetry(
 
 function extractCandidates(
   pages: WikimediaPage[],
-  scene: SceneType,
+  _scene: SceneType,
 ): CandidatePhoto[] {
   const results: CandidatePhoto[] = [];
 
   for (const page of pages) {
     const title = page.title ?? "";
     if (!title) continue;
-    if (scene !== "map" && EXCLUDE_TITLE_RE.test(title)) continue;
-    if (scene === "map" && /\b(icon|logo|flag|stamp|signature|pdf|djvu)\b/i.test(title)) {
-      continue;
-    }
+    // Always exclude charts, maps, diagrams, basins, tables, logos, etc. so only real photos are used
+    if (EXCLUDE_TITLE_RE.test(title)) continue;
 
     const info = page.imageinfo?.[0];
     if (!info) continue;
     const mime = (info.mime ?? "").toLowerCase();
-    if (!ALLOWED_MIME_TYPES.has(mime)) continue;
+    // Strictly real JPEG photos only on Wikimedia fallback
+    if (!ALLOWED_WIKIMEDIA_MIME_TYPES.has(mime)) continue;
 
     const width = info.thumbwidth ?? info.width ?? 0;
     const height = info.thumbheight ?? info.height ?? 0;
-    if (width < 400 || height < 280) continue;
+    if (width < 480 || height < 280) continue;
     const ratio = width / Math.max(1, height);
-    if (ratio < 0.75 || ratio > 3.0) continue;
+    if (ratio < 1.15 || ratio > 2.2) continue;
 
     const url = info.thumburl ?? info.url;
     if (!url || !/^https?:\/\//i.test(url)) continue;
@@ -270,11 +271,67 @@ function extractCandidates(
     results.push({
       key: `${title.toLowerCase()}|${url}`,
       url,
-      mime,
+      mime: "image/jpeg",
     });
   }
 
   return results;
+}
+
+async function searchUnsplashCandidates(
+  query: string,
+  accessKey: string,
+  timeoutMs: number,
+): Promise<{candidates: CandidatePhoto[]; reason?: string}> {
+  const params = new URLSearchParams({
+    query,
+    orientation: "landscape",
+    per_page: "10",
+    content_filter: "high",
+  });
+  const apiUrl = `${UNSPLASH_API_ENDPOINT}?${params.toString()}`;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  let res: Response;
+  try {
+    res = await fetch(apiUrl, {
+      signal: controller.signal,
+      redirect: "follow",
+      headers: {
+        Authorization: `Client-ID ${accessKey}`,
+        "Accept-Version": "v1",
+        "User-Agent": USER_AGENT,
+        Accept: "application/json",
+      },
+    });
+  } finally {
+    clearTimeout(timer);
+  }
+
+  if (!res.ok) {
+    return {candidates: [], reason: `Unsplash HTTP ${res.status}`};
+  }
+
+  const data = (await res.json()) as {
+    results?: Array<{
+      id?: string;
+      urls?: {regular?: string};
+    }>;
+  };
+  const candidates: CandidatePhoto[] = [];
+  for (const item of data.results ?? []) {
+    const url = item.urls?.regular;
+    if (!url || !/^https?:\/\//i.test(url)) continue;
+    candidates.push({
+      key: `unsplash:${item.id ?? url}`,
+      url,
+      mime: "image/jpeg",
+    });
+  }
+  if (candidates.length === 0) {
+    return {candidates: [], reason: `Unsplash 0 results for "${query}"`};
+  }
+  return {candidates};
 }
 
 async function searchWikimediaCandidates(
@@ -385,7 +442,7 @@ async function readOrDownloadAsDataUri(
     .split(";")[0]
     .trim()
     .toLowerCase();
-  const safeMime = ALLOWED_MIME_TYPES.has(contentType) ? contentType : mime;
+  const safeMime = ALLOWED_DOWNLOAD_MIME_TYPES.has(contentType) ? contentType : mime;
 
   const arrayBuf = await res.arrayBuffer();
   if (arrayBuf.byteLength === 0) {
@@ -442,8 +499,11 @@ async function tryPickUnusedCandidate(
 }
 
 /**
- * Fetches a unique, landscape-friendly, real Wikimedia Commons bitmap photo for a GK question.
- * Uses multi-step search queries + MariaDB categorymembers fallback when CirrusSearch is busy.
+ * Fetches a unique, landscape-friendly, real HD photo for a GK question.
+ * Priority:
+ *   0) Unsplash API (when optional `unsplashAccessKey` is provided)
+ *   1) Wikimedia Commons search (strictly JPEG real photos only, 1.15–2.2 ratio, strict blocklist)
+ *   2) Wikimedia Commons MariaDB categorymembers fallback (JPEG-only, bypasses CirrusSearch busy errors)
  * Returns a Remotion-safe `data:image/...;base64,...` URI (no raw `file://` URL needed on Windows).
  * Never throws: returns `{dataUri: null, reason}` on offline/API/timeout errors.
  */
@@ -451,6 +511,7 @@ export async function fetchAutoRealPhotoForQuestion({
   question,
   scene,
   answerText,
+  unsplashAccessKey,
   usedUrls,
   cacheDir,
   timeoutMs = DEFAULT_TIMEOUT_MS,
@@ -458,6 +519,7 @@ export async function fetchAutoRealPhotoForQuestion({
   question: string;
   scene?: SceneType;
   answerText?: string;
+  unsplashAccessKey?: string;
   usedUrls: Set<string>;
   cacheDir?: string | null;
   timeoutMs?: number;
@@ -466,8 +528,36 @@ export async function fetchAutoRealPhotoForQuestion({
   try {
     const resolvedScene: SceneType = scene ?? detectSceneFromQuestion(question);
     const queries = buildSearchQueries(question, resolvedScene, answerText);
+    const cleanUnsplashKey = (unsplashAccessKey ?? "").trim();
 
-    // Step 1: Try Wikimedia search queries (skip remaining if CirrusSearch reports busy)
+    // Step 0: Unsplash primary clean HD photos (when user supplies optional Access Key)
+    if (cleanUnsplashKey) {
+      for (const query of queries) {
+        try {
+          const uRes = await searchUnsplashCandidates(query, cleanUnsplashKey, timeoutMs);
+          if (uRes.reason) {
+            lastReason = uRes.reason;
+            if (uRes.reason.includes("HTTP 401") || uRes.reason.includes("HTTP 403")) {
+              break; // Invalid or rate-limited key — fall back immediately to Wikimedia JPEG
+            }
+          }
+          if (uRes.candidates.length > 0) {
+            const picked = await tryPickUnusedCandidate(
+              uRes.candidates,
+              usedUrls,
+              cacheDir,
+              timeoutMs,
+            );
+            if (picked.dataUri) return picked;
+            if (picked.reason) lastReason = picked.reason;
+          }
+        } catch (err) {
+          lastReason = formatErrorReason(err);
+        }
+      }
+    }
+
+    // Step 1: Try Wikimedia search queries (JPEG-only; skip remaining if CirrusSearch reports busy)
     let searchBusy = false;
     for (const query of queries) {
       if (searchBusy) break;
@@ -495,7 +585,7 @@ export async function fetchAutoRealPhotoForQuestion({
       }
     }
 
-    // Step 2: Fast MariaDB Commons categorymembers fallback (works even when CirrusSearch is busy!)
+    // Step 2: Fast MariaDB Commons categorymembers fallback (JPEG-only; works even when CirrusSearch is busy!)
     const categories =
       SCENE_COMMONS_CATEGORIES[resolvedScene] ?? SCENE_COMMONS_CATEGORIES.general;
     for (const categoryTitle of categories) {

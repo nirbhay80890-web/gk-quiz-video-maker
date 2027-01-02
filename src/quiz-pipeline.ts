@@ -160,6 +160,7 @@ export async function prepareQuizVideoJob({
   countdownSeconds = DEFAULT_COUNTDOWN_SECONDS,
   showExplanation = false,
   autoRealPhotos = true,
+  unsplashAccessKey,
   imageCacheDir = null,
   customIntroAudioPath = null,
   customOutroAudioPath = null,
@@ -189,6 +190,7 @@ export async function prepareQuizVideoJob({
   countdownSeconds?: CountdownSeconds;
   showExplanation?: boolean;
   autoRealPhotos?: boolean;
+  unsplashAccessKey?: string;
   imageCacheDir?: string | null;
   customIntroAudioPath?: string | null;
   customOutroAudioPath?: string | null;
@@ -520,6 +522,7 @@ export async function prepareQuizVideoJob({
           question: q.question,
           scene: q.scene,
           answerText: q.options[answerIndex],
+          unsplashAccessKey,
           usedUrls: usedPhotoUrls,
           cacheDir: imageCacheDir,
         });

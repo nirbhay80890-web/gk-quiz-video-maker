@@ -559,6 +559,7 @@ ipcMain.handle(
       countdownSeconds: input.countdownSeconds,
       showExplanation: input.showExplanation ?? false,
       autoRealPhotos: input.autoRealPhotos ?? true,
+      unsplashAccessKey: input.unsplashAccessKey?.trim() || undefined,
       imageCacheDir: path.join(app.getPath("userData"), "gk-image-cache"),
       voiceId: input.voiceId,
       customIntroAudioPath: input.customIntroAudioPath ?? null,

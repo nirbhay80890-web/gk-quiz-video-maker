@@ -100,6 +100,7 @@ const VOICE_PRESETS_STORAGE_KEY = "gkquiz.voicePresets";
 const VOICE_PRESETS_VERSION_KEY = "gkquiz.voicePresetsVersion";
 const TEMPLATE_STORAGE_KEY = "gkquiz.templateId";
 const DRAFT_STORAGE_KEY = "gkquiz.draft.v1";
+const UNSPLASH_KEY_STORAGE_KEY = "gkquiz.unsplash.key.v1";
 
 type SavedDraft = {
   csvText: string;
@@ -208,6 +209,25 @@ export const App: React.FC = () => {
   const [topicImageName, setTopicImageName] = useState<string | null>(null);
   const [showExplanation, setShowExplanation] = useState(false);
   const [autoRealPhotos, setAutoRealPhotos] = useState(true);
+  const [unsplashAccessKey, setUnsplashAccessKey] = useState<string>(() => {
+    try {
+      return localStorage.getItem(UNSPLASH_KEY_STORAGE_KEY) ?? "";
+    } catch {
+      return "";
+    }
+  });
+  useEffect(() => {
+    try {
+      const trimmed = unsplashAccessKey.trim();
+      if (trimmed) {
+        localStorage.setItem(UNSPLASH_KEY_STORAGE_KEY, trimmed);
+      } else {
+        localStorage.removeItem(UNSPLASH_KEY_STORAGE_KEY);
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, [unsplashAccessKey]);
   const [shuffleOptions, setShuffleOptions] = useState(false);
   const [profiles, setProfiles] = useState<ChannelProfile[]>(loadProfiles);
   const [selectedProfileId, setSelectedProfileId] = useState<string>("");
@@ -738,6 +758,7 @@ export const App: React.FC = () => {
             countdownSeconds,
             showExplanation,
             autoRealPhotos,
+            unsplashAccessKey: unsplashAccessKey.trim() || undefined,
             voiceId,
             customIntroAudioPath,
             customOutroAudioPath,
@@ -864,6 +885,7 @@ export const App: React.FC = () => {
         countdownSeconds,
         showExplanation,
         autoRealPhotos,
+        unsplashAccessKey: unsplashAccessKey.trim() || undefined,
         voiceId,
         customIntroAudioPath,
         customOutroAudioPath,
@@ -1999,50 +2021,81 @@ export const App: React.FC = () => {
           </section>
 
           {/* Step 2 — Quick Settings Glass Pill Bar */}
-          <section className="glass-card px-4 py-3 flex flex-wrap items-center justify-between gap-2.5">
-            <div className="flex items-center gap-2 text-xs font-bold text-emerald-300">
-              <span className="glass-step-badge">2</span>
-              <span>Step 2 — Quick Settings</span>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="flex items-center rounded-xl glass-pill p-0.5">
-                {ASPECT_RATIO_OPTIONS.map((opt) => (
-                  <button
-                    key={`quick-${opt.value}`}
-                    type="button"
-                    onClick={() => setAspectRatio(opt.value)}
-                    className={`rounded-lg px-2.5 py-1 text-[11px] font-bold cursor-pointer transition-colors ${
-                      aspectRatio === opt.value
-                        ? "bg-emerald-500 text-slate-950"
-                        : "text-slate-300 hover:text-white"
-                    }`}
-                  >
-                    {opt.value}
-                  </button>
-                ))}
+          <section className="glass-card px-4 py-3 flex flex-col gap-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2.5">
+              <div className="flex items-center gap-2 text-xs font-bold text-emerald-300">
+                <span className="glass-step-badge">2</span>
+                <span>Step 2 — Quick Settings</span>
               </div>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={autoRealPhotos}
-                onClick={() => setAutoRealPhotos((v) => !v)}
-                className={`rounded-xl border px-3 py-1.5 text-[11px] font-bold cursor-pointer flex items-center gap-2 transition-colors ${
-                  autoRealPhotos
-                    ? "bg-emerald-500/18 border-emerald-400/40 text-emerald-200"
-                    : "glass-pill text-slate-300"
-                }`}
-              >
-                <span
-                  className={`w-2 h-2 rounded-full ${
-                    autoRealPhotos ? "bg-emerald-400" : "bg-slate-500"
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="flex items-center rounded-xl glass-pill p-0.5">
+                  {ASPECT_RATIO_OPTIONS.map((opt) => (
+                    <button
+                      key={`quick-${opt.value}`}
+                      type="button"
+                      onClick={() => setAspectRatio(opt.value)}
+                      className={`rounded-lg px-2.5 py-1 text-[11px] font-bold cursor-pointer transition-colors ${
+                        aspectRatio === opt.value
+                          ? "bg-emerald-500 text-slate-950"
+                          : "text-slate-300 hover:text-white"
+                      }`}
+                    >
+                      {opt.value}
+                    </button>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={autoRealPhotos}
+                  onClick={() => setAutoRealPhotos((v) => !v)}
+                  className={`rounded-xl border px-3 py-1.5 text-[11px] font-bold cursor-pointer flex items-center gap-2 transition-colors ${
+                    autoRealPhotos
+                      ? "bg-emerald-500/18 border-emerald-400/40 text-emerald-200"
+                      : "glass-pill text-slate-300"
                   }`}
-                />
-                <span>Auto Real Photos: {autoRealPhotos ? "ON" : "OFF"}</span>
-              </button>
-              <span className="glass-pill px-3 py-1.5 text-[11px] font-bold text-slate-200">
-                {isMultiBatch ? `Batch (${batches.length} Videos)` : "Single Video"}
-              </span>
+                >
+                  <span
+                    className={`w-2 h-2 rounded-full ${
+                      autoRealPhotos ? "bg-emerald-400" : "bg-slate-500"
+                    }`}
+                  />
+                  <span>Auto Real Photos: {autoRealPhotos ? "ON" : "OFF"}</span>
+                </button>
+                <span className="glass-pill px-3 py-1.5 text-[11px] font-bold text-slate-200">
+                  {isMultiBatch ? `Batch (${batches.length} Videos)` : "Single Video"}
+                </span>
+              </div>
             </div>
+
+            {autoRealPhotos ? (
+              <div className="flex flex-wrap items-center gap-2.5 rounded-xl bg-black/20 border border-white/10 px-3 py-2">
+                <label className="text-[11px] font-bold text-slate-200 shrink-0">
+                  Unsplash Access Key (optional — clean HD photos)
+                </label>
+                <input
+                  type="password"
+                  value={unsplashAccessKey}
+                  onChange={(e) => setUnsplashAccessKey(e.target.value)}
+                  placeholder="Client-ID paste करें (local auto-save)"
+                  autoComplete="off"
+                  className="flex-1 min-w-[180px] rounded-lg bg-slate-950/70 border border-white/10 focus:border-emerald-400 focus:outline-none px-2.5 py-1 text-xs text-slate-100 placeholder:text-slate-500"
+                />
+                {unsplashAccessKey.trim() ? (
+                  <button
+                    type="button"
+                    onClick={() => setUnsplashAccessKey("")}
+                    className="rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 px-2 py-1 text-[11px] text-slate-300 cursor-pointer"
+                  >
+                    Clear
+                  </button>
+                ) : (
+                  <span className="text-[11px] text-slate-400 italic">
+                    Key nahi hai to Wikimedia JPEG-only fallback chalega.
+                  </span>
+                )}
+              </div>
+            ) : null}
           </section>
 
           {/* Step 3 — Generate / Export Bar */}

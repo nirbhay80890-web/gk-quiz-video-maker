@@ -131,6 +131,7 @@ export const renderVideo = async ({
   countdownSeconds = DEFAULT_COUNTDOWN_SECONDS,
   showExplanation = false,
   autoRealPhotos = true,
+  unsplashAccessKey,
   imageCacheDir = null,
   voiceId = DEFAULT_VOICE_ID,
   customIntroAudioPath = null,
@@ -161,6 +162,7 @@ export const renderVideo = async ({
   countdownSeconds?: CountdownSeconds;
   showExplanation?: boolean;
   autoRealPhotos?: boolean;
+  unsplashAccessKey?: string;
   imageCacheDir?: string | null;
   voiceId?: VoiceId;
   customIntroAudioPath?: string | null;
@@ -220,6 +222,7 @@ export const renderVideo = async ({
       countdownSeconds,
       showExplanation,
       autoRealPhotos,
+      unsplashAccessKey,
       imageCacheDir,
       voice: voiceId,
       customIntroAudioPath,

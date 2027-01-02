@@ -1103,6 +1103,7 @@ export type SquareSceneFrameProps = {
   image?: string;
   question?: string;
   questionIndex?: number;
+  durationInFrames?: number;
   overlayProp?: OverlayPropType | null;
   isInCountdown?: boolean;
   countdownSecondsLeft?: number;
@@ -1115,6 +1116,7 @@ export const SquareSceneFrame: React.FC<SquareSceneFrameProps> = ({
   image,
   question = "",
   questionIndex = 0,
+  durationInFrames,
   overlayProp,
   isInCountdown = false,
   countdownSecondsLeft = 10,
@@ -1157,33 +1159,46 @@ export const SquareSceneFrame: React.FC<SquareSceneFrameProps> = ({
 
   const isLastThreeSec = isInCountdown && countdownSecondsLeft <= 3;
 
-  // 4 Camera Motion Presets (questionIndex % 4), applied to BOTH SVG scenes and AnimatedPhotoLayer
-  const motionDurationFrames = Math.max(1, Math.round(safeFps * 12));
-  let camScale = 1.02;
-  let camPanX = 0; // percent
+  // 4 Cinematic Camera Motion Presets (questionIndex % 4), applied to BOTH SVG scenes and AnimatedPhotoLayer
+  // Scaled smoothly across the question duration so movement is clearly noticeable with no blank edges.
+  const motionDurationFrames = Math.max(
+    1,
+    durationInFrames ? Math.round(durationInFrames) : Math.round(safeFps * 9),
+  );
+  let camScale = 1.08;
+  let camPanX = 0; // px
+  let camPanY = 0; // px
   if (variant === 0) {
-    // 0: slow zoom-in (1.0 -> 1.09)
-    camScale = interpolate(frame, [0, motionDurationFrames], [1.0, 1.09], {
+    // 0: smooth zoom-in (1.0 -> 1.22) + subtle vertical drift
+    camScale = interpolate(frame, [0, motionDurationFrames], [1.0, 1.22], {
+      extrapolateLeft: "clamp",
+      extrapolateRight: "clamp",
+    });
+    camPanY = interpolate(frame, [0, motionDurationFrames], [-8, 8], {
       extrapolateLeft: "clamp",
       extrapolateRight: "clamp",
     });
   } else if (variant === 1) {
-    // 1: smooth left -> right pan with slight overscan (1.07)
-    camScale = 1.07;
-    camPanX = interpolate(frame, [0, motionDurationFrames], [-2.8, 2.8], {
+    // 1: smooth L -> R pan (-40px -> +40px) with scale 1.20 (overscan covers edges cleanly)
+    camScale = 1.2;
+    camPanX = interpolate(frame, [0, motionDurationFrames], [-40, 40], {
       extrapolateLeft: "clamp",
       extrapolateRight: "clamp",
     });
   } else if (variant === 2) {
-    // 2: slow zoom-out (1.09 -> 1.0)
-    camScale = interpolate(frame, [0, motionDurationFrames], [1.09, 1.0], {
+    // 2: smooth zoom-out (1.22 -> 1.0) + subtle vertical drift
+    camScale = interpolate(frame, [0, motionDurationFrames], [1.22, 1.0], {
+      extrapolateLeft: "clamp",
+      extrapolateRight: "clamp",
+    });
+    camPanY = interpolate(frame, [0, motionDurationFrames], [8, -8], {
       extrapolateLeft: "clamp",
       extrapolateRight: "clamp",
     });
   } else {
-    // 3: smooth right -> left pan with slight overscan (1.07)
-    camScale = 1.07;
-    camPanX = interpolate(frame, [0, motionDurationFrames], [2.8, -2.8], {
+    // 3: smooth R -> L pan (+40px -> -40px) with scale 1.20 (overscan covers edges cleanly)
+    camScale = 1.2;
+    camPanX = interpolate(frame, [0, motionDurationFrames], [40, -40], {
       extrapolateLeft: "clamp",
       extrapolateRight: "clamp",
     });
@@ -1339,7 +1354,7 @@ export const SquareSceneFrame: React.FC<SquareSceneFrameProps> = ({
       {/* Animated scene background with 4-preset camera motion + 3-phase scale + tick beat + parallax + safe SVG-only flip */}
       <AbsoluteFill
         style={{
-          transform: `translate3d(${bgParallaxX + microShakeX}px, ${bgParallaxY}px, 0) translateX(${camPanX}%) scale(${sceneScale}) scaleX(${flipSvgBg ? -1 : 1})`,
+          transform: `translate3d(${bgParallaxX + microShakeX + camPanX}px, ${bgParallaxY + camPanY}px, 0) scale(${sceneScale}) scaleX(${flipSvgBg ? -1 : 1})`,
           transformOrigin: "center center",
         }}
       >

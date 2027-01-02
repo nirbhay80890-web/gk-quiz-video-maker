@@ -38,6 +38,7 @@ export type RenderRequest = {
   countdownSeconds?: CountdownSeconds;
   showExplanation?: boolean;
   autoRealPhotos?: boolean;
+  unsplashAccessKey?: string;
   voiceId?: VoiceId;
   customIntroAudioPath?: string | null;
   customOutroAudioPath?: string | null;
