@@ -19,6 +19,7 @@ import {
   SportsSquareScene,
   TransportSquareScene,
 } from "./GkTopicScenes";
+import {VfxOverlayLayer} from "./VfxOverlayLayer";
 
 const RiverSquareScene: React.FC = () => {
   const frame = useCurrentFrame();
@@ -1369,6 +1370,19 @@ export const SquareSceneFrame: React.FC<SquareSceneFrameProps> = ({
           background: mood.tint,
           pointerEvents: "none",
         }}
+      />
+
+      {/* Topic-aware moving pure-SVG VFX overlay (above photo/SVG, below UI/chip/timer/answer) */}
+      <VfxOverlayLayer
+        scene={resolvedScene}
+        width={600}
+        height={600}
+        frame={frame}
+        fps={safeFps}
+        isLastThreeSeconds={isLastThreeSec}
+        isRevealed={isRevealed}
+        questionIndex={safeIndex}
+        revealProgress={revealVal}
       />
 
       {/* Ambient drifting dust/spark particles (seeded per questionIndex) */}
