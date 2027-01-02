@@ -1,5 +1,5 @@
 import {resolveQuestionTopic} from "../remotion/backgrounds/detect-topic";
-import {detectSceneFromQuestion} from "../remotion/scenes/detect-scene";
+import {normalizeGkImagePath} from "../remotion/scenes/gk-images";
 import {
   DEFAULT_BRAND_LOGO_STATIC,
   DEFAULT_BRAND_NAME,
@@ -64,12 +64,14 @@ const VALID_SCENES = new Set<SceneType>([
   "general",
 ]);
 
-function parseSceneValue(raw: string | undefined, questionText: string): SceneType {
+function parseSceneValue(raw: string | undefined): SceneType | undefined {
   const clean = (raw ?? "").trim().toLowerCase();
+  if (!clean) return undefined;
+  if (clean === "ocean") return "sea";
   if (VALID_SCENES.has(clean as SceneType)) {
     return clean as SceneType;
   }
-  return detectSceneFromQuestion(questionText);
+  return undefined;
 }
 
 function stripBom(raw: string): string {
@@ -205,10 +207,14 @@ export function parseQuizInput(
 
   let startIdx = 0;
   let sceneColIdx = -1;
+  let imageColIdx = -1;
   if (isHeaderRow(nonEmptyRows[0].fields)) {
     startIdx = 1;
     sceneColIdx = nonEmptyRows[0].fields.findIndex(
       (h) => h.trim().toLowerCase() === "scene",
+    );
+    imageColIdx = nonEmptyRows[0].fields.findIndex(
+      (h) => h.trim().toLowerCase() === "image",
     );
   }
 
@@ -230,7 +236,7 @@ export function parseQuizInput(
 
     if (f.length < 6) {
       errors.push(
-        `पंक्ति ${lineNo}: कम से कम 6 columns चाहिए (Question, A, B, C, D, Answer[, Explanation, scene]), लेकिन ${f.length} मिले।`,
+        `पंक्ति ${lineNo}: कम से कम 6 columns चाहिए (Question, A, B, C, D, Answer[, Explanation, scene, image]), लेकिन ${f.length} मिले।`,
       );
       continue;
     }
@@ -244,12 +250,17 @@ export function parseQuizInput(
     ];
     const rawAns = f[5].trim().toUpperCase();
     const rawScene = sceneColIdx >= 0 ? f[sceneColIdx] : f.length >= 8 ? f[7] : undefined;
-    const scene = parseSceneValue(rawScene, questionText);
+    const scene = parseSceneValue(rawScene);
+    const rawImage = imageColIdx >= 0 ? f[imageColIdx] : f.length >= 9 ? f[8] : undefined;
+    const image = normalizeGkImagePath(rawImage);
+    const firstOptionalMetaIdx = [sceneColIdx, imageColIdx]
+      .filter((idx) => idx >= 6)
+      .reduce((min, idx) => Math.min(min, idx), Number.POSITIVE_INFINITY);
     const explanation =
-      sceneColIdx === 6
+      firstOptionalMetaIdx === 6
         ? ""
-        : sceneColIdx >= 7
-          ? f.slice(6, sceneColIdx).join(", ").trim()
+        : Number.isFinite(firstOptionalMetaIdx)
+          ? f.slice(6, firstOptionalMetaIdx).join(", ").trim()
           : f.length >= 8
             ? f[6].trim()
             : f.length >= 7
@@ -291,6 +302,7 @@ export function parseQuizInput(
       answer: rawAns as OptionLetter,
       explanation: explanation || undefined,
       scene,
+      image,
     });
 
     const fit =
@@ -504,7 +516,8 @@ export function buildPreviewVideoProps({
       answerIndex,
       explanation: cleanExplanation || undefined,
       topic: resolveQuestionTopic(q.question, q.topic),
-      scene: q.scene ?? "general",
+      scene: q.scene,
+      image: q.image,
       totalStartFrame,
       totalDurationFrames,
       qNumStartFrame: qNumStart,

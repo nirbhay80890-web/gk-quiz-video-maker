@@ -1,7 +1,8 @@
 import React from "react";
-import {AbsoluteFill, interpolate, spring, useCurrentFrame, useVideoConfig} from "remotion";
+import {AbsoluteFill, Img, interpolate, spring, staticFile, useCurrentFrame, useVideoConfig} from "remotion";
 import type {SceneType} from "../types";
-import {detectOverlayProp, type OverlayPropType} from "./detect-scene";
+import {detectOverlayProp, detectSceneFromQuestion, type OverlayPropType} from "./detect-scene";
+import {normalizeGkImagePath, resolveGkImageFromQuestion} from "./gk-images";
 
 const RiverSquareScene: React.FC = () => {
   const frame = useCurrentFrame();
@@ -954,8 +955,54 @@ const OverlayPropLayer: React.FC<{
   );
 };
 
+const AnimatedPhotoLayer: React.FC<{src: string}> = ({src}) => {
+  const frame = useCurrentFrame();
+  const {fps} = useVideoConfig();
+  const panDurationFrames = Math.max(1, Math.round(fps * 12));
+
+  // Pure-Remotion Ken Burns motion (strictly ascending inputRange, no CSS animations)
+  const kbScale = interpolate(frame, [0, panDurationFrames], [1, 1.08], {
+    extrapolateLeft: "clamp",
+    extrapolateRight: "clamp",
+  });
+  const kbX = interpolate(frame, [0, panDurationFrames], [-1.5, 1.5], {
+    extrapolateLeft: "clamp",
+    extrapolateRight: "clamp",
+  });
+  const kbY = interpolate(frame, [0, panDurationFrames], [-1.0, 1.0], {
+    extrapolateLeft: "clamp",
+    extrapolateRight: "clamp",
+  });
+
+  return (
+    <AbsoluteFill style={{backgroundColor: "#0f172a", overflow: "hidden"}}>
+      <Img
+        src={staticFile(src)}
+        style={{
+          width: "100%",
+          height: "100%",
+          objectFit: "cover",
+          transform: `scale(${kbScale}) translate(${kbX}%, ${kbY}%)`,
+          transformOrigin: "center center",
+        }}
+      />
+      {/* Subtle dark vignette for crisp overlay/badge contrast */}
+      <div
+        style={{
+          position: "absolute",
+          inset: 0,
+          background:
+            "radial-gradient(circle at center, rgba(15,23,42,0.04) 45%, rgba(15,23,42,0.42) 100%)",
+          pointerEvents: "none",
+        }}
+      />
+    </AbsoluteFill>
+  );
+};
+
 export type SquareSceneFrameProps = {
   scene?: SceneType;
+  image?: string;
   question?: string;
   overlayProp?: OverlayPropType | null;
   isInCountdown?: boolean;
@@ -965,7 +1012,8 @@ export type SquareSceneFrameProps = {
 };
 
 export const SquareSceneFrame: React.FC<SquareSceneFrameProps> = ({
-  scene = "general",
+  scene,
+  image,
   question = "",
   overlayProp,
   isInCountdown = false,
@@ -976,6 +1024,18 @@ export const SquareSceneFrame: React.FC<SquareSceneFrameProps> = ({
   const frame = useCurrentFrame();
   const {fps} = useVideoConfig();
   const t = frame / Math.max(1, fps);
+
+  // Priority order:
+  // 1) Explicit CSV `image` -> AnimatedPhotoLayer
+  // 2) Explicit CSV `scene` -> matching SVG scene
+  // 3) Keyword match -> registered GK photo (if any) OR matching SVG scene
+  // 4) Fallback -> "general" SVG scene
+  const explicitImage = normalizeGkImagePath(image);
+  const keywordImage = !explicitImage && !scene ? resolveGkImageFromQuestion(question) : undefined;
+  const activeImageSrc = explicitImage ?? keywordImage;
+
+  const detectedScene: SceneType = question ? detectSceneFromQuestion(question) : "general";
+  const resolvedScene: SceneType = scene ?? detectedScene;
 
   const activeProp =
     overlayProp !== undefined
@@ -1015,31 +1075,35 @@ export const SquareSceneFrame: React.FC<SquareSceneFrameProps> = ({
       Math.sin(t * 4.2) * 0.1
     : 0;
 
-  const meta = SCENE_TOPIC_META[scene] ?? SCENE_TOPIC_META.general;
+  const meta = SCENE_TOPIC_META[resolvedScene] ?? SCENE_TOPIC_META.general;
 
   let sceneElement: React.ReactNode;
-  switch (scene) {
-    case "mountain":
-      sceneElement = <MountainSquareScene />;
-      break;
-    case "space":
-      sceneElement = <SpaceSquareScene />;
-      break;
-    case "tech":
-      sceneElement = <TechSquareScene />;
-      break;
-    case "history":
-      sceneElement = <HistorySquareScene />;
-      break;
-    case "river":
-    case "dam":
-    case "sea":
-      sceneElement = <RiverSquareScene />;
-      break;
-    case "general":
-    default:
-      sceneElement = <GeneralSquareScene />;
-      break;
+  if (activeImageSrc) {
+    sceneElement = <AnimatedPhotoLayer src={activeImageSrc} />;
+  } else {
+    switch (resolvedScene) {
+      case "mountain":
+        sceneElement = <MountainSquareScene />;
+        break;
+      case "space":
+        sceneElement = <SpaceSquareScene />;
+        break;
+      case "tech":
+        sceneElement = <TechSquareScene />;
+        break;
+      case "history":
+        sceneElement = <HistorySquareScene />;
+        break;
+      case "river":
+      case "dam":
+      case "sea":
+        sceneElement = <RiverSquareScene />;
+        break;
+      case "general":
+      default:
+        sceneElement = <GeneralSquareScene />;
+        break;
+    }
   }
 
   return (

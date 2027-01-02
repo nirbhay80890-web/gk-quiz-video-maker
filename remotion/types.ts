@@ -60,6 +60,7 @@ export type QuizQuestionInput = {
   explanation?: string;
   topic?: QuestionTopic;
   scene?: SceneType;
+  image?: string;
 };
 
 export type WordTiming = {
@@ -117,6 +118,7 @@ export type PreparedQuestion = {
   explanation?: string;
   topic?: QuestionTopic;
   scene?: SceneType;
+  image?: string;
 
   totalStartFrame: number;
   totalDurationFrames: number;

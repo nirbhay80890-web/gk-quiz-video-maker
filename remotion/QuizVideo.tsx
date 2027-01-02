@@ -1317,7 +1317,8 @@ const QuestionScene: React.FC<{
               }}
             >
               <SquareSceneFrame
-                scene={question.scene ?? "general"}
+                scene={question.scene}
+                image={question.image}
                 question={question.question}
                 isInCountdown={isInCountdown}
                 countdownSecondsLeft={countdownSecondsLeft}
