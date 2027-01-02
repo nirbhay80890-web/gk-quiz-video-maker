@@ -1,7 +1,12 @@
 import React from "react";
 import {AbsoluteFill, Img, interpolate, spring, staticFile, useCurrentFrame, useVideoConfig} from "remotion";
 import type {SceneType} from "../types";
-import {detectOverlayProp, detectSceneFromQuestion, type OverlayPropType} from "./detect-scene";
+import {
+  detectContextLabel,
+  detectOverlayProp,
+  detectSceneFromQuestion,
+  type OverlayPropType,
+} from "./detect-scene";
 import {normalizeGkImagePath, resolveGkImageFromQuestion} from "./gk-images";
 import {
   AgricultureSquareScene,
@@ -21,32 +26,56 @@ import {
 } from "./GkTopicScenes";
 import {VfxOverlayLayer} from "./VfxOverlayLayer";
 
-const RiverSquareScene: React.FC = () => {
+const RIVER_SKY_PALETTES = [
+  {top: "#38bdf8", mid: "#bae6fd", low: "#fde68a", waterTop: "#0ea5e9", waterMid: "#0284c7", waterLow: "#0c4a6e", sunColor: "#fef08a", birdColor: "#0f172a"},
+  {top: "#0284c7", mid: "#7dd3fc", low: "#e0f2fe", waterTop: "#0ea5e9", waterMid: "#0369a1", waterLow: "#082f49", sunColor: "#fffbeb", birdColor: "#0f172a"},
+  {top: "#7c2d12", mid: "#fb923c", low: "#fde68a", waterTop: "#f97316", waterMid: "#0369a1", waterLow: "#1e1b4b", sunColor: "#fef08a", birdColor: "#431407"},
+  {top: "#020617", mid: "#1e1b4b", low: "#312e81", waterTop: "#1e3a8a", waterMid: "#0f172a", waterLow: "#020617", sunColor: "#e2e8f0", birdColor: "#94a3b8"},
+] as const;
+
+const RiverSquareScene: React.FC<{moodIndex?: number; questionIndex?: number}> = ({
+  moodIndex = 0,
+  questionIndex = 0,
+}) => {
   const frame = useCurrentFrame();
   const {fps} = useVideoConfig();
   const t = frame / Math.max(1, fps);
+  const pal = RIVER_SKY_PALETTES[Math.abs(Math.trunc(moodIndex)) % 4];
+  const isNight = Math.abs(Math.trunc(moodIndex)) % 4 === 3;
+  const landmarkVariant = Math.abs(Math.trunc(questionIndex)) % 3;
 
-  // Pure frame-driven boat glide & gentle bobbing (no CSS animations)
-  const boatX = 180 + Math.sin(t * 0.42) * 95 + ((t * 14) % 120) - 60;
-  const boatY = 398 + Math.sin(t * 2.1) * 5.5;
-  const boatTilt = Math.sin(t * 1.7 + 0.6) * 2.8;
+  // Wooden boat glide, bob & rowing oar cycle
+  const boatX = 215 + Math.sin(t * 0.42) * 82 + ((t * 14) % 100) - 50;
+  const boatY = 408 + Math.sin(t * 2.1) * 6;
+  const boatTilt = Math.sin(t * 1.7 + 0.5) * 3.0;
+  const oarAngle = Math.sin(t * 3.4) * 26;
+  const oarSplash = Math.max(0, Math.sin(t * 3.4 + 0.6));
 
-  // Water shimmer & ripple phase
-  const waveShift1 = (t * 28) % 600;
-  const waveShift2 = (t * 18) % 600;
-  const waveShift3 = (t * 36) % 600;
+  // Jumping fish arc every ~2.8 seconds
+  const fishCycle = (t % 2.8) / 2.8;
+  const fishActive = fishCycle < 0.42;
+  const fishP = fishActive ? fishCycle / 0.42 : 0;
+  const fishX = 435 - fishP * 76;
+  const fishY = 446 - Math.sin(fishP * Math.PI) * 58;
+  const fishRot = -55 + fishP * 110;
+  const splashRingP = fishCycle >= 0.36 && fishCycle < 0.72 ? (fishCycle - 0.36) / 0.36 : 0;
 
-  // Gentle birds drifting across sky
-  const bird1X = ((t * 32) % 720) - 60;
-  const bird1Y = 128 + Math.sin(t * 1.3) * 8;
-  const bird1Wing = Math.sin(t * 7.5) * 5;
-  const bird2X = (((t * 24) + 280) % 720) - 60;
-  const bird2Y = 165 + Math.cos(t * 1.1) * 6;
-  const bird2Wing = Math.sin(t * 6.8 + 1.2) * 4;
+  // Parallax river waves
+  const waveShift1 = (t * 34) % 600;
+  const waveShift2 = (t * 20) % 600;
+  const waveShift3 = (t * 46) % 600;
 
-  // Soft clouds drifting slowly
-  const cloud1X = ((t * 11) % 760) - 100;
-  const cloud2X = (((t * 7) + 340) % 760) - 100;
+  // 3 flapping birds across sky
+  const birds = [
+    {x: ((t * 36) % 720) - 60, y: 118 + Math.sin(t * 1.5) * 9, w: Math.sin(t * 8.2) * 6, s: 1.0},
+    {x: ((t * 29 + 210) % 720) - 60, y: 152 + Math.cos(t * 1.2) * 7, w: Math.sin(t * 7.4 + 1.1) * 5, s: 0.85},
+    {x: ((t * 42 + 430) % 720) - 60, y: 94 + Math.sin(t * 1.7 + 2.0) * 6, w: Math.sin(t * 9.0 + 2.2) * 5, s: 0.78},
+  ];
+
+  // Layered drifting clouds
+  const cloud1X = ((t * 12) % 760) - 100;
+  const cloud2X = ((t * 7 + 330) % 760) - 100;
+  const treeSway = Math.sin(t * 1.9) * 3.5;
 
   return (
     <svg
@@ -58,27 +87,27 @@ const RiverSquareScene: React.FC = () => {
     >
       <defs>
         <linearGradient id="sq-river-sky" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#38bdf8" />
-          <stop offset="52%" stopColor="#bae6fd" />
-          <stop offset="100%" stopColor="#fef3c7" />
+          <stop offset="0%" stopColor={pal.top} />
+          <stop offset="52%" stopColor={pal.mid} />
+          <stop offset="100%" stopColor={pal.low} />
         </linearGradient>
         <radialGradient id="sq-river-sun" cx="50%" cy="50%" r="50%">
           <stop offset="0%" stopColor="#fff7d6" stopOpacity="1" />
-          <stop offset="55%" stopColor="#fde68a" stopOpacity="0.92" />
-          <stop offset="100%" stopColor="#fbbf24" stopOpacity="0" />
+          <stop offset="55%" stopColor={pal.sunColor} stopOpacity="0.88" />
+          <stop offset="100%" stopColor={pal.sunColor} stopOpacity="0" />
         </radialGradient>
         <linearGradient id="sq-river-water" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#0ea5e9" />
-          <stop offset="45%" stopColor="#0284c7" />
-          <stop offset="100%" stopColor="#0c4a6e" />
+          <stop offset="0%" stopColor={pal.waterTop} />
+          <stop offset="45%" stopColor={pal.waterMid} />
+          <stop offset="100%" stopColor={pal.waterLow} />
         </linearGradient>
         <linearGradient id="sq-river-hill1" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#4ade80" />
-          <stop offset="100%" stopColor="#15803d" />
+          <stop offset="0%" stopColor={isNight ? "#1e293b" : "#4ade80"} />
+          <stop offset="100%" stopColor={isNight ? "#0f172a" : "#15803d"} />
         </linearGradient>
         <linearGradient id="sq-river-hill2" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#86efac" />
-          <stop offset="100%" stopColor="#16a34a" />
+          <stop offset="0%" stopColor={isNight ? "#334155" : "#86efac"} />
+          <stop offset="100%" stopColor={isNight ? "#1e293b" : "#16a34a"} />
         </linearGradient>
         <linearGradient id="sq-river-hull" x1="0" y1="0" x2="0" y2="1">
           <stop offset="0%" stopColor="#92400e" />
@@ -89,83 +118,129 @@ const RiverSquareScene: React.FC = () => {
       {/* Sky */}
       <rect x="0" y="0" width="600" height="340" fill="url(#sq-river-sky)" />
 
-      {/* Warm Sun */}
-      <circle cx="470" cy="118" r="82" fill="url(#sq-river-sun)" />
-      <circle cx="470" cy="118" r="34" fill="#fef08a" />
+      {/* Night stars */}
+      {isNight
+        ? [
+            {x: 80, y: 70}, {x: 170, y: 110}, {x: 260, y: 65},
+            {x: 340, y: 130}, {x: 410, y: 62}, {x: 530, y: 84},
+          ].map((st, idx) => (
+            <circle
+              key={idx}
+              cx={st.x}
+              cy={st.y}
+              r="2.2"
+              fill="#f8fafc"
+              opacity={0.35 + 0.65 * Math.abs(Math.sin(t * 2.4 + idx))}
+            />
+          ))
+        : null}
 
-      {/* Drifting Clouds */}
-      <g transform={`translate(${cloud1X}, 90)`} opacity="0.88">
-        <ellipse cx="0" cy="0" rx="46" ry="18" fill="#ffffff" />
+      {/* Sun or Crescent Moon */}
+      <circle cx="470" cy="116" r="82" fill="url(#sq-river-sun)" opacity={isNight ? 0.45 : 1} />
+      <circle cx="470" cy="116" r="32" fill={pal.sunColor} />
+      {isNight ? <circle cx="484" cy="108" r="26" fill={pal.top} /> : null}
+
+      {/* Layered drifting clouds */}
+      <g transform={`translate(${cloud1X}, 88)`} opacity={isNight ? 0.25 : 0.88}>
+        <ellipse cx="0" cy="0" rx="48" ry="18" fill="#ffffff" />
         <ellipse cx="28" cy="-10" rx="28" ry="16" fill="#ffffff" />
         <ellipse cx="-24" cy="-6" rx="24" ry="14" fill="#ffffff" />
       </g>
-      <g transform={`translate(${cloud2X}, 152)`} opacity="0.72">
+      <g transform={`translate(${cloud2X}, 152)`} opacity={isNight ? 0.18 : 0.72}>
         <ellipse cx="0" cy="0" rx="38" ry="14" fill="#ffffff" />
         <ellipse cx="22" cy="-8" rx="22" ry="12" fill="#ffffff" />
         <ellipse cx="-20" cy="-4" rx="18" ry="10" fill="#ffffff" />
       </g>
 
-      {/* Birds */}
+      {/* 3 flapping 2D birds */}
+      {birds.map((b, idx) => (
+        <path
+          key={idx}
+          transform={`translate(${b.x}, ${b.y}) scale(${b.s})`}
+          d={`M -11 ${b.w} Q -4 -7 0 0 Q 4 -7 11 ${b.w}`}
+          fill="none"
+          stroke={pal.birdColor}
+          strokeWidth="2.5"
+          strokeLinecap="round"
+          opacity="0.72"
+        />
+      ))}
+
+      {/* Distant hazy mountains */}
       <path
-        d={`M ${bird1X - 10} ${bird1Y + bird1Wing} Q ${bird1X - 4} ${bird1Y - 6} ${bird1X} ${bird1Y} Q ${bird1X + 4} ${bird1Y - 6} ${bird1X + 10} ${bird1Y + bird1Wing}`}
-        fill="none"
-        stroke="#0f172a"
-        strokeWidth="2.4"
-        strokeLinecap="round"
-        opacity="0.65"
-      />
-      <path
-        d={`M ${bird2X - 8} ${bird2Y + bird2Wing} Q ${bird2X - 3} ${bird2Y - 5} ${bird2X} ${bird2Y} Q ${bird2X + 3} ${bird2Y - 5} ${bird2X + 8} ${bird2Y + bird2Wing}`}
-        fill="none"
-        stroke="#0f172a"
-        strokeWidth="2"
-        strokeLinecap="round"
-        opacity="0.55"
+        d="M -20 326 L 85 215 L 185 288 L 305 205 L 430 282 L 540 222 L 620 290 L 620 350 L -20 350 Z"
+        fill={isNight ? "#1e293b" : "#94a3b8"}
+        opacity={isNight ? 0.65 : 0.34}
       />
 
-      {/* Distant Rolling Hills */}
+      {/* Midground rolling hills */}
       <path
-        d="M -20 325 Q 90 230 220 282 Q 350 220 490 272 Q 555 245 620 280 L 620 350 L -20 350 Z"
+        d="M -20 325 Q 90 232 220 282 Q 350 220 490 272 Q 555 245 620 280 L 620 350 L -20 350 Z"
         fill="url(#sq-river-hill2)"
-        opacity="0.75"
+        opacity="0.82"
       />
       <path
-        d="M -20 336 Q 130 262 275 304 Q 420 250 620 315 L 620 360 L -20 360 Z"
+        d="M -20 336 Q 130 264 275 304 Q 420 250 620 315 L 620 360 L -20 360 Z"
         fill="url(#sq-river-hill1)"
       />
 
-      {/* Simple Trees on far bank */}
+      {/* Swaying bank trees */}
       {[
-        {x: 68, y: 298, s: 0.9},
-        {x: 112, y: 288, s: 1.05},
-        {x: 520, y: 288, s: 1.0},
-        {x: 560, y: 300, s: 0.85},
+        {x: 68, y: 298, s: 0.9, p: 0.2},
+        {x: 112, y: 288, s: 1.05, p: 1.1},
+        {x: 520, y: 288, s: 1.0, p: 0.7},
+        {x: 560, y: 300, s: 0.85, p: 1.8},
       ].map((tr, i) => (
-        <g key={i} transform={`translate(${tr.x}, ${tr.y}) scale(${tr.s})`}>
-          <rect x="-3" y="0" width="6" height="22" fill="#78350f" />
-          <circle cx="0" cy="-6" r="16" fill="#166534" />
-          <circle cx="-10" cy="-2" r="11" fill="#15803d" />
-          <circle cx="10" cy="-1" r="11" fill="#15803d" />
+        <g key={i} transform={`translate(${tr.x}, ${tr.y}) scale(${tr.s}) rotate(${treeSway * Math.sin(tr.p + 0.5)})`}>
+          <rect x="-3" y="0" width="6" height="24" fill="#78350f" />
+          <circle cx="0" cy="-6" r="16" fill={isNight ? "#0f172a" : "#166534"} />
+          <circle cx="-10" cy="-2" r="11" fill={isNight ? "#1e293b" : "#15803d"} />
+          <circle cx="10" cy="-1" r="11" fill={isNight ? "#1e293b" : "#15803d"} />
         </g>
       ))}
 
-      {/* River Water Base */}
-      <rect x="0" y="332" width="600" height="268" fill="url(#sq-river-water)" />
+      {/* Landmark variation by questionIndex % 3 (stone bridge / ghat+temple / suspension bridge) */}
+      {landmarkVariant === 0 ? (
+        <g opacity={isNight ? 0.55 : 0.78} fill={isNight ? "#334155" : "#78716c"}>
+          <rect x="0" y="316" width="600" height="14" />
+          {[60, 180, 300, 420, 540].map((ax) => (
+            <path key={ax} d={`M ${ax - 44} 348 L ${ax - 44} 330 L ${ax + 44} 330 L ${ax + 44} 348 A 34 22 0 0 0 ${ax - 44} 348 Z`} />
+          ))}
+        </g>
+      ) : landmarkVariant === 1 ? (
+        <g opacity={isNight ? 0.62 : 0.84}>
+          <rect x="14" y="314" width="132" height="22" fill="#d97706" />
+          <rect x="26" y="302" width="108" height="12" fill="#f59e0b" />
+          <rect x="52" y="274" width="56" height="30" fill="#b45309" />
+          <path d="M 50 274 Q 80 236 110 274 Z" fill="#92400e" />
+          <rect x="78" y="232" width="4" height="16" fill="#fef08a" />
+        </g>
+      ) : (
+        <g opacity={isNight ? 0.58 : 0.8} stroke={isNight ? "#94a3b8" : "#475569"} fill="none">
+          <rect x="115" y="236" width="12" height="104" fill={isNight ? "#475569" : "#64748b"} stroke="none" />
+          <rect x="473" y="236" width="12" height="104" fill={isNight ? "#475569" : "#64748b"} stroke="none" />
+          <path d="M 0 322 Q 60 282 121 244 Q 300 326 479 244 Q 540 282 600 322" strokeWidth="3" />
+          <line x1="0" y1="322" x2="600" y2="322" strokeWidth="6" />
+        </g>
+      )}
 
-      {/* Sun Reflection on Water */}
+      {/* River Water Base */}
+      <rect x="0" y="334" width="600" height="266" fill="url(#sq-river-water)" />
+
+      {/* Sun/Moon Reflection on Water */}
       {[0, 1, 2, 3, 4].map((idx) => {
-        const ry = 350 + idx * 24;
-        const rw = 52 + idx * 18 + Math.sin(t * 2.4 + idx) * 10;
+        const ry = 352 + idx * 24;
+        const rw = 50 + idx * 18 + Math.sin(t * 2.5 + idx) * 10;
         return (
           <rect
             key={idx}
-            x={470 - rw / 2 + Math.sin(t * 1.9 + idx * 1.1) * 6}
+            x={470 - rw / 2 + Math.sin(t * 2.0 + idx * 1.1) * 6}
             y={ry}
             width={rw}
             height={5}
             rx={3}
-            fill="#fef08a"
-            opacity={0.42 - idx * 0.06}
+            fill={pal.sunColor}
+            opacity={(isNight ? 0.28 : 0.44) - idx * 0.05}
           />
         );
       })}
@@ -175,7 +250,7 @@ const RiverSquareScene: React.FC = () => {
         {[0, 600].map((offset) => (
           <path
             key={offset}
-            d={`M ${offset} 364 Q ${offset + 75} 354 ${offset + 150} 364 T ${offset + 300} 364 T ${offset + 450} 364 T ${offset + 600} 364`}
+            d={`M ${offset} 366 Q ${offset + 75} 356 ${offset + 150} 366 T ${offset + 300} 366 T ${offset + 450} 366 T ${offset + 600} 366`}
             fill="none"
             stroke="#e0f2fe"
             strokeWidth="3.5"
@@ -184,35 +259,56 @@ const RiverSquareScene: React.FC = () => {
         ))}
       </g>
 
-      {/* Wooden Boat */}
+      {/* Jumping 2D Fish Arc + Water Splash Ring */}
+      {fishActive ? (
+        <g transform={`translate(${fishX}, ${fishY}) rotate(${fishRot})`}>
+          <ellipse cx="0" cy="0" rx="16" ry="8" fill="#fb923c" stroke="#fed7aa" strokeWidth="1.5" />
+          <polygon points="14,0 26,-9 26,9" fill="#f97316" />
+          <circle cx="-8" cy="-2" r="2" fill="#0f172a" />
+        </g>
+      ) : null}
+      {splashRingP > 0 ? (
+        <ellipse
+          cx="362"
+          cy="444"
+          rx={10 + splashRingP * 32}
+          ry={4 + splashRingP * 9}
+          fill="none"
+          stroke="#f0f9ff"
+          strokeWidth="3"
+          opacity={1 - splashRingP}
+        />
+      ) : null}
+
+      {/* Wooden Boat with Stylized Rowing Person + Dipping Oar */}
       <g transform={`translate(${boatX}, ${boatY}) rotate(${boatTilt})`}>
-        {/* Water ripple directly under boat */}
         <ellipse
           cx="0"
           cy="18"
-          rx={72 + Math.sin(t * 3.1) * 7}
+          rx={76 + Math.sin(t * 3.1) * 7}
           ry="8"
           fill="#e0f2fe"
           opacity="0.4"
         />
+        {/* Stylized rowing person silhouette */}
+        <g transform={`translate(-10, -18) rotate(${Math.sin(t * 3.4) * 6})`}>
+          <path d="M -8 18 L -4 -6 L 6 -6 L 8 18 Z" fill="#1e293b" />
+          <circle cx="1" cy="-16" r="8" fill="#f59e0b" />
+          <path d="M -8 -18 Q 1 -28 11 -18 Z" fill="#dc2626" />
+          {/* Rowing oar dipping into water */}
+          <g transform={`translate(4, 2) rotate(${oarAngle})`}>
+            <line x1="0" y1="0" x2="28" y2="34" stroke="#78350f" strokeWidth="3.5" strokeLinecap="round" />
+            <ellipse cx="30" cy="36" rx="7" ry="3.5" fill="#92400e" />
+          </g>
+        </g>
+        {oarSplash > 0.72 ? (
+          <ellipse cx="26" cy="18" rx="14" ry="4" fill="none" stroke="#f0f9ff" strokeWidth="2.2" opacity={0.75} />
+        ) : null}
         {/* Mast & Sail */}
-        <rect x="-3" y="-88" width="6" height="92" fill="#78350f" />
-        <path
-          d="M 3 -82 Q 44 -48 38 -8 L 3 -12 Z"
-          fill="#fffbeb"
-          stroke="#fde68a"
-          strokeWidth="2"
-        />
-        <path
-          d="M -3 -74 Q -28 -44 -26 -14 L -3 -16 Z"
-          fill="#fef3c7"
-          opacity="0.92"
-        />
+        <rect x="18" y="-80" width="5" height="82" fill="#78350f" />
+        <path d="M 23 -74 Q 58 -44 52 -8 L 23 -12 Z" fill="#fffbeb" stroke="#fde68a" strokeWidth="2" />
         {/* Small flag */}
-        <path
-          d={`M 3 -88 Q 16 ${-86 + Math.sin(t * 4.5) * 4} 28 -82 L 3 -76 Z`}
-          fill="#f97316"
-        />
+        <path d={`M 23 -80 Q 34 ${-78 + Math.sin(t * 4.5) * 4} 46 -74 L 23 -68 Z`} fill="#f97316" />
         {/* Boat Hull */}
         <path
           d="M -68 -8 Q -58 22 -36 22 L 38 22 Q 62 22 72 -12 L 52 -4 L -50 -4 Z"
@@ -220,21 +316,15 @@ const RiverSquareScene: React.FC = () => {
           stroke="#3b1503"
           strokeWidth="2.5"
         />
-        {/* Deck trim */}
-        <path
-          d="M -52 -4 L 54 -4"
-          stroke="#fbbf24"
-          strokeWidth="3"
-          strokeLinecap="round"
-        />
+        <path d="M -52 -4 L 54 -4" stroke="#fbbf24" strokeWidth="3" strokeLinecap="round" />
       </g>
 
-      {/* Foreground Rippling Waves */}
+      {/* Foreground Rippling Waves (parallax) */}
       <g transform={`translate(${-waveShift1}, 0)`} opacity="0.52">
         {[0, 600].map((offset) => (
           <path
             key={offset}
-            d={`M ${offset} 438 Q ${offset + 60} 426 ${offset + 120} 438 T ${offset + 240} 438 T ${offset + 360} 438 T ${offset + 480} 438 T ${offset + 600} 438`}
+            d={`M ${offset} 446 Q ${offset + 60} 434 ${offset + 120} 446 T ${offset + 240} 446 T ${offset + 360} 446 T ${offset + 480} 446 T ${offset + 600} 446`}
             fill="none"
             stroke="#bae6fd"
             strokeWidth="4.5"
@@ -246,7 +336,7 @@ const RiverSquareScene: React.FC = () => {
         {[0, 600].map((offset) => (
           <path
             key={offset}
-            d={`M ${offset} 492 Q ${offset + 75} 480 ${offset + 150} 492 T ${offset + 300} 492 T ${offset + 450} 492 T ${offset + 600} 492`}
+            d={`M ${offset} 500 Q ${offset + 75} 488 ${offset + 150} 500 T ${offset + 300} 500 T ${offset + 450} 500 T ${offset + 600} 500`}
             fill="none"
             stroke="#e0f2fe"
             strokeWidth="4"
@@ -258,7 +348,7 @@ const RiverSquareScene: React.FC = () => {
         {[0, 600].map((offset) => (
           <path
             key={offset}
-            d={`M ${offset} 546 Q ${offset + 50} 536 ${offset + 100} 546 T ${offset + 200} 546 T ${offset + 300} 546 T ${offset + 400} 546 T ${offset + 500} 546 T ${offset + 600} 546`}
+            d={`M ${offset} 550 Q ${offset + 50} 540 ${offset + 100} 550 T ${offset + 200} 550 T ${offset + 300} 550 T ${offset + 400} 550 T ${offset + 500} 550 T ${offset + 600} 550`}
             fill="none"
             stroke="#f0f9ff"
             strokeWidth="3.5"
@@ -266,6 +356,160 @@ const RiverSquareScene: React.FC = () => {
           />
         ))}
       </g>
+    </svg>
+  );
+};
+
+const DamSquareScene: React.FC = () => {
+  const frame = useCurrentFrame();
+  const {fps} = useVideoConfig();
+  const t = frame / Math.max(1, fps);
+  const flowShift = (t * 135) % 80;
+  const turbineRot = (t * 140) % 360;
+  const cloudX = ((t * 11) % 760) - 100;
+
+  return (
+    <svg viewBox="0 0 600 600" width="100%" height="100%" preserveAspectRatio="xMidYMid slice" style={{display: "block"}}>
+      <defs>
+        <linearGradient id="sq-dam-sky" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#0284c7" />
+          <stop offset="55%" stopColor="#bae6fd" />
+          <stop offset="100%" stopColor="#e0f2fe" />
+        </linearGradient>
+        <linearGradient id="sq-dam-wall" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#94a3b8" />
+          <stop offset="100%" stopColor="#475569" />
+        </linearGradient>
+      </defs>
+      <rect x="0" y="0" width="600" height="600" fill="url(#sq-dam-sky)" />
+      <circle cx="480" cy="110" r="36" fill="#fef08a" />
+      <g transform={`translate(${cloudX}, 95)`} opacity="0.82">
+        <ellipse cx="0" cy="0" rx="46" ry="16" fill="#ffffff" />
+        <ellipse cx="26" cy="-9" rx="26" ry="14" fill="#ffffff" />
+      </g>
+      {/* Distant hills */}
+      <path d="M -20 320 L 140 190 L 290 290 L 440 200 L 620 320 Z" fill="#15803d" opacity="0.8" />
+      {/* Concrete dam wall */}
+      <polygon points="0,255 600,255 560,460 40,460" fill="url(#sq-dam-wall)" />
+      <rect x="0" y="242" width="600" height="18" fill="#cbd5e1" />
+      {/* Flowing waterfall spillways */}
+      {[165, 275, 385].map((sx, idx) => (
+        <g key={idx}>
+          <rect x={sx} y="260" width="48" height="205" fill="#0ea5e9" opacity="0.92" />
+          {[0, 1, 2].map((l) => (
+            <rect
+              key={l}
+              x={sx + 6 + l * 14}
+              y={260 + ((flowShift + l * 28) % 160)}
+              width="6"
+              height="38"
+              rx="3"
+              fill="#e0f2fe"
+              opacity="0.85"
+            />
+          ))}
+        </g>
+      ))}
+      {/* Reservoir base pool & rising mist puffs */}
+      <rect x="0" y="458" width="600" height="142" fill="#0369a1" />
+      {[188, 298, 408].map((mx, idx) => {
+        const puff = (t * 0.9 + idx * 0.3) % 1;
+        return (
+          <ellipse
+            key={idx}
+            cx={mx}
+            cy={464 - puff * 28}
+            rx={34 + puff * 24}
+            ry={14 + puff * 10}
+            fill="#f8fafc"
+            opacity={(1 - puff) * 0.65}
+          />
+        );
+      })}
+      {/* Rotating hydroelectric turbine indicator */}
+      <g transform="translate(88, 365)">
+        <circle cx="0" cy="0" r="32" fill="#0f172a" stroke="#38bdf8" strokeWidth="4" />
+        <g transform={`rotate(${turbineRot})`}>
+          {[0, 90, 180, 270].map((deg) => (
+            <rect key={deg} x="-4" y="-22" width="8" height="22" rx="3" fill="#7dd3fc" transform={`rotate(${deg})`} />
+          ))}
+          <circle cx="0" cy="0" r="7" fill="#fde047" />
+        </g>
+      </g>
+    </svg>
+  );
+};
+
+const SeaSquareScene: React.FC = () => {
+  const frame = useCurrentFrame();
+  const {fps} = useVideoConfig();
+  const t = frame / Math.max(1, fps);
+  const shipX = 240 + Math.sin(t * 0.35) * 45;
+  const shipY = 338 + Math.sin(t * 2.0) * 6;
+  const waveShift = (t * 42) % 600;
+  const dolphCycle = (t % 3.2) / 3.2;
+  const dolphActive = dolphCycle < 0.4;
+  const dolphP = dolphActive ? dolphCycle / 0.4 : 0;
+  const dolphX = 465 - dolphP * 92;
+  const dolphY = 420 - Math.sin(dolphP * Math.PI) * 64;
+
+  return (
+    <svg viewBox="0 0 600 600" width="100%" height="100%" preserveAspectRatio="xMidYMid slice" style={{display: "block"}}>
+      <defs>
+        <linearGradient id="sq-sea-sky" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#0284c7" />
+          <stop offset="65%" stopColor="#7dd3fc" />
+          <stop offset="100%" stopColor="#fef3c7" />
+        </linearGradient>
+        <linearGradient id="sq-sea-water" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#0ea5e9" />
+          <stop offset="50%" stopColor="#0369a1" />
+          <stop offset="100%" stopColor="#082f49" />
+        </linearGradient>
+      </defs>
+      <rect x="0" y="0" width="600" height="330" fill="url(#sq-sea-sky)" />
+      <circle cx="480" cy="128" r="46" fill="#fef08a" opacity="0.92" />
+
+      {/* Flying seagulls */}
+      {[0, 1, 2].map((idx) => {
+        const gx = ((t * (38 + idx * 7) + idx * 190) % 720) - 60;
+        const gy = 104 + idx * 34 + Math.sin(t * 2 + idx) * 6;
+        const wing = Math.sin(t * 8 + idx * 1.4) * 5;
+        return (
+          <path key={idx} transform={`translate(${gx}, ${gy})`} d={`M -11 ${wing} Q -4 -6 0 0 Q 4 -6 11 ${wing}`} fill="none" stroke="#f8fafc" strokeWidth="2.6" strokeLinecap="round" />
+        );
+      })}
+
+      {/* Ocean base */}
+      <rect x="0" y="325" width="600" height="275" fill="url(#sq-sea-water)" />
+
+      {/* Bobbing ship with puffing smoke */}
+      <g transform={`translate(${shipX}, ${shipY}) rotate(${Math.sin(t * 1.6) * 2.5})`}>
+        <rect x="-18" y="-58" width="16" height="34" fill="#ef4444" />
+        {[0, 1, 2].map((idx) => {
+          const sm = (t * 0.8 + idx * 0.33) % 1;
+          return <circle key={idx} cx={-10 - sm * 34} cy={-66 - sm * 42} r={8 + sm * 12} fill="#f1f5f9" opacity={(1 - sm) * 0.65} />;
+        })}
+        <rect x="-56" y="-24" width="112" height="20" rx="4" fill="#f8fafc" />
+        <path d="M -78 -4 L 84 -4 L 64 26 L -62 26 Z" fill="#1e293b" stroke="#94a3b8" strokeWidth="2" />
+      </g>
+
+      {/* Jumping dolphin/fish arc */}
+      {dolphActive ? (
+        <g transform={`translate(${dolphX}, ${dolphY}) rotate(${-50 + dolphP * 100})`}>
+          <ellipse cx="0" cy="0" rx="22" ry="9" fill="#38bdf8" stroke="#e0f2fe" strokeWidth="2" />
+          <polygon points="18,0 34,-10 34,10" fill="#0284c7" />
+        </g>
+      ) : null}
+
+      {/* Rolling wave crests */}
+      {[380, 446, 518].map((wy, idx) => (
+        <g key={wy} transform={`translate(${-((waveShift * (1 + idx * 0.3)) % 600)}, 0)`} opacity={0.48 - idx * 0.1}>
+          {[0, 600].map((off) => (
+            <path key={off} d={`M ${off} ${wy} Q ${off + 75} ${wy - 14} ${off + 150} ${wy} T ${off + 300} ${wy} T ${off + 450} ${wy} T ${off + 600} ${wy}`} fill="none" stroke="#e0f2fe" strokeWidth="5" strokeLinecap="round" />
+          ))}
+        </g>
+      ))}
     </svg>
   );
 };
@@ -360,16 +604,36 @@ const MountainSquareScene: React.FC = () => {
       {/* Foreground green slope */}
       <path d="M -20 495 Q 150 430 320 470 Q 470 505 620 455 L 620 600 L -20 600 Z" fill="url(#sq-mtn-front)" />
 
-      {/* Pine trees */}
+      {/* Flapping mountain birds */}
       {[
-        {x: 68, y: 492, s: 1.05},
-        {x: 118, y: 482, s: 0.85},
-        {x: 162, y: 495, s: 0.92},
-        {x: 472, y: 492, s: 0.95},
-        {x: 525, y: 478, s: 1.12},
-        {x: 568, y: 494, s: 0.82},
+        {x: ((t * 34 + 140) % 720) - 60, y: 112 + Math.sin(t * 1.6) * 8, w: Math.sin(t * 7.8) * 5},
+        {x: ((t * 28 + 380) % 720) - 60, y: 168 + Math.cos(t * 1.3) * 6, w: Math.sin(t * 7.1 + 1.4) * 4},
+      ].map((b, idx) => (
+        <path
+          key={idx}
+          transform={`translate(${b.x}, ${b.y})`}
+          d={`M -9 ${b.w} Q -3 -5 0 0 Q 3 -5 9 ${b.w}`}
+          fill="none"
+          stroke="#0f172a"
+          strokeWidth="2.2"
+          strokeLinecap="round"
+          opacity="0.62"
+        />
+      ))}
+
+      {/* Swaying pine trees */}
+      {[
+        {x: 68, y: 492, s: 1.05, p: 0.2},
+        {x: 118, y: 482, s: 0.85, p: 1.0},
+        {x: 162, y: 495, s: 0.92, p: 1.9},
+        {x: 472, y: 492, s: 0.95, p: 0.6},
+        {x: 525, y: 478, s: 1.12, p: 1.5},
+        {x: 568, y: 494, s: 0.82, p: 2.3},
       ].map((tr, i) => (
-        <g key={i} transform={`translate(${tr.x}, ${tr.y}) scale(${tr.s})`}>
+        <g
+          key={i}
+          transform={`translate(${tr.x}, ${tr.y}) scale(${tr.s}) rotate(${Math.sin(t * 2.0 + tr.p) * 3.2})`}
+        >
           <rect x="-4" y="0" width="8" height="26" fill="#78350f" />
           <polygon points="0,-58 -24,-18 24,-18" fill="#14532d" />
           <polygon points="0,-42 -28,-4 28,-4" fill="#166534" />
@@ -488,6 +752,22 @@ const SpaceSquareScene: React.FC = () => {
         <polygon points="-16,-9 -24,-17 -10,-9" fill="#ef4444" />
         <polygon points="-16,9 -24,17 -10,9" fill="#ef4444" />
       </g>
+
+      {/* Periodic shooting star streak */}
+      {(() => {
+        const sc = (t * 0.32) % 1;
+        if (sc >= 0.38) return null;
+        const p = sc / 0.38;
+        const sx = 60 + p * 460;
+        const sy = 56 + p * 210;
+        const op = Math.sin(p * Math.PI);
+        return (
+          <g opacity={op * 0.9}>
+            <line x1={sx - 72} y1={sy - 32} x2={sx} y2={sy} stroke="#e0f2fe" strokeWidth="3" strokeLinecap="round" />
+            <circle cx={sx} cy={sy} r="3.5" fill="#ffffff" />
+          </g>
+        );
+      })()}
     </svg>
   );
 };
@@ -667,6 +947,21 @@ const HistorySquareScene: React.FC = () => {
         d={`M 300 154 Q 320 ${156 + flagWave} 342 162 L 300 172 Z`}
         fill="#dc2626"
       />
+
+      {/* Glowing flickering torches/diyas near fort archway */}
+      {[232, 368].map((tx, idx) => {
+        const fl = 1 + Math.sin(t * 9.5 + idx * 1.9) * 0.14;
+        return (
+          <g key={tx} transform={`translate(${tx}, 418)`}>
+            <circle cx="0" cy="-12" r={18 * fl} fill="#fde047" opacity={0.28} />
+            <g transform={`translate(0, -6) scale(${fl})`}>
+              <path d="M 0 -22 Q 9 -8 0 2 Q -9 -8 0 -22 Z" fill="#fef08a" />
+              <path d="M 0 -15 Q 5 -5 0 1 Q -5 -5 0 -15 Z" fill="#f97316" />
+            </g>
+            <rect x="-5" y="0" width="10" height="36" rx="2" fill="#431407" />
+          </g>
+        );
+      })}
 
       {/* Soft golden dust motes */}
       {dust.map((d, i) => (
@@ -1278,6 +1573,7 @@ export const SquareSceneFrame: React.FC<SquareSceneFrameProps> = ({
 
   const meta = SCENE_TOPIC_META[resolvedScene] ?? SCENE_TOPIC_META.general;
   const chipAccent = mood.accent;
+  const contextLabel = question ? detectContextLabel(question) : null;
 
   let sceneElement: React.ReactNode;
   if (activeImageSrc) {
@@ -1297,9 +1593,15 @@ export const SquareSceneFrame: React.FC<SquareSceneFrameProps> = ({
         sceneElement = <HistorySquareScene />;
         break;
       case "river":
+        sceneElement = (
+          <RiverSquareScene moodIndex={variant} questionIndex={safeIndex} />
+        );
+        break;
       case "dam":
+        sceneElement = <DamSquareScene />;
+        break;
       case "sea":
-        sceneElement = <RiverSquareScene />;
+        sceneElement = <SeaSquareScene />;
         break;
       case "polity":
         sceneElement = <PolitySquareScene />;
@@ -1499,6 +1801,36 @@ export const SquareSceneFrame: React.FC<SquareSceneFrameProps> = ({
           {meta.label}
         </span>
       </div>
+
+      {/* Spoiler-free 2D context signboard (never horizontally flipped, clear of timer & answer) */}
+      {contextLabel && contextLabel !== meta.label ? (
+        <div
+          style={{
+            position: "absolute",
+            top: 62,
+            left: 14,
+            maxWidth: "56%",
+            display: "inline-flex",
+            alignItems: "center",
+            gap: 6,
+            padding: "5px 12px",
+            borderRadius: 10,
+            backgroundColor: "rgba(120, 53, 15, 0.86)",
+            border: "2px solid #fde68a",
+            color: "#fffbeb",
+            fontSize: 18,
+            fontWeight: 700,
+            lineHeight: 1.1,
+            boxShadow: "0 4px 10px rgba(0, 0, 0, 0.28)",
+            pointerEvents: "none",
+          }}
+        >
+          <span aria-hidden="true" style={{fontSize: 14}}>📍</span>
+          <span style={{whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis"}}>
+            {contextLabel}
+          </span>
+        </div>
+      ) : null}
     </AbsoluteFill>
   );
 };

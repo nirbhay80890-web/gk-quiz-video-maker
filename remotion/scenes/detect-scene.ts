@@ -318,3 +318,42 @@ export function detectOverlayProp(questionText: string): OverlayPropType | null 
   }
   return null;
 }
+
+const CONTEXT_LABEL_PATTERNS: Array<{label: string; words: string[]}> = [
+  {label: "दक्षिण भारत", words: ["दक्षिण भारत", "south india"]},
+  {label: "उत्तर भारत", words: ["उत्तर भारत", "north india"]},
+  {label: "पूर्वोत्तर भारत", words: ["पूर्वोत्तर", "northeast india", "north-east"]},
+  {label: "उत्तर प्रदेश", words: ["उत्तर प्रदेश", "uttar pradesh"]},
+  {label: "मध्य प्रदेश", words: ["मध्य प्रदेश", "madhya pradesh"]},
+  {label: "पश्चिम बंगाल", words: ["पश्चिम बंगाल", "west bengal", "बंगाल", "bengal"]},
+  {label: "तमिलनाडु", words: ["तमिलनाडु", "tamil nadu"]},
+  {label: "पंजाब", words: ["पंजाब", "punjab"]},
+  {label: "बिहार", words: ["बिहार", "bihar"]},
+  {label: "राजस्थान", words: ["राजस्थान", "rajasthan"]},
+  {label: "उत्तराखंड", words: ["उत्तराखंड", "uttarakhand"]},
+  {label: "असम", words: ["असम", "assam"]},
+  {label: "गुजरात", words: ["गुजरात", "gujarat"]},
+  {label: "महाराष्ट्र", words: ["महाराष्ट्र", "maharashtra"]},
+  {label: "ओडिशा", words: ["ओडिशा", "उड़ीसा", "odisha"]},
+  {label: "केरल", words: ["केरल", "kerala"]},
+  {label: "एशिया", words: ["एशिया", "asia"]},
+  {label: "अफ्रीका", words: ["अफ्रीका", "africa"]},
+  {label: "यूरोप", words: ["यूरोप", "europe"]},
+  {label: "विश्व", words: ["विश्व", "दुनिया", "world"]},
+  {label: "भारत", words: ["भारत", "india"]},
+];
+
+/**
+ * Returns a short, spoiler-free region/context label extracted strictly from the question text.
+ * Returns null if no region/context phrase matches (caller falls back to topic label).
+ */
+export function detectContextLabel(questionText: string): string | null {
+  const lower = questionText.trim().toLowerCase();
+  if (!lower) return null;
+  for (const entry of CONTEXT_LABEL_PATTERNS) {
+    if (entry.words.some((w) => matchesKeyword(lower, w))) {
+      return entry.label;
+    }
+  }
+  return null;
+}
