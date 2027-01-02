@@ -50,7 +50,21 @@ export type SceneType =
   | "space"
   | "tech"
   | "history"
-  | "general";
+  | "general"
+  | "polity"
+  | "map"
+  | "physics"
+  | "chemistry"
+  | "biology"
+  | "economy"
+  | "culture"
+  | "sports"
+  | "awards"
+  | "defence"
+  | "environment"
+  | "transport"
+  | "agriculture"
+  | "current";
 
 export type QuizQuestionInput = {
   id: string;

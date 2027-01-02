@@ -7,17 +7,35 @@ export type GkImageEntry = {
 
 /**
  * Optional GK photo registry.
- * Add `.webp` images (~100-200 KB) inside `public/gk-images/` and map them here.
- * Leave empty to fall back cleanly to animated pure-SVG scenes.
+ * Add `.webp` images (~100-200 KB) inside `public/gk-images/` and uncomment/add entries here.
+ * Empty folder & empty registry are completely build-safe (falls back to pure-SVG scenes).
  *
- * Example:
- * {
- *   src: "gk-images/taj-mahal.webp",
- *   keywords: ["ताजमहल", "ताज महल", "taj mahal"],
- * },
+ * All 22 category filename slots:
+ *   {src: "gk-images/river.webp", keywords: ["नदी", "river"]},
+ *   {src: "gk-images/dam.webp", keywords: ["बाँध", "dam"]},
+ *   {src: "gk-images/sea.webp", keywords: ["सागर", "ocean", "sea"]},
+ *   {src: "gk-images/mountain.webp", keywords: ["पर्वत", "mountain"]},
+ *   {src: "gk-images/space.webp", keywords: ["अंतरिक्ष", "space"]},
+ *   {src: "gk-images/tech.webp", keywords: ["तकनीक", "computer"]},
+ *   {src: "gk-images/history.webp", keywords: ["इतिहास", "history"]},
+ *   {src: "gk-images/general.webp", keywords: ["सामान्य ज्ञान", "gk"]},
+ *   {src: "gk-images/polity.webp", keywords: ["संविधान", "parliament"]},
+ *   {src: "gk-images/map.webp", keywords: ["राजधानी", "capital", "map"]},
+ *   {src: "gk-images/physics.webp", keywords: ["भौतिकी", "physics"]},
+ *   {src: "gk-images/chemistry.webp", keywords: ["रसायन", "chemistry"]},
+ *   {src: "gk-images/biology.webp", keywords: ["विटामिन", "biology"]},
+ *   {src: "gk-images/economy.webp", keywords: ["अर्थव्यवस्था", "rbi", "economy"]},
+ *   {src: "gk-images/culture.webp", keywords: ["नृत्य", "culture"]},
+ *   {src: "gk-images/sports.webp", keywords: ["क्रिकेट", "sports"]},
+ *   {src: "gk-images/awards.webp", keywords: ["पुरस्कार", "award"]},
+ *   {src: "gk-images/defence.webp", keywords: ["मिसाइल", "defence"]},
+ *   {src: "gk-images/environment.webp", keywords: ["पर्यावरण", "environment"]},
+ *   {src: "gk-images/transport.webp", keywords: ["रेलवे", "railway"]},
+ *   {src: "gk-images/agriculture.webp", keywords: ["कृषि", "agriculture"]},
+ *   {src: "gk-images/current.webp", keywords: ["करंट", "current affairs"]},
  */
 export const GK_IMAGE_REGISTRY: GkImageEntry[] = [
-  // Add entries here once you place matching files in public/gk-images/
+  // Add entries here once you place matching .webp files in public/gk-images/
 ];
 
 function escapeRegExp(str: string): string {

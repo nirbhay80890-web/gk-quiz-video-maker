@@ -3,6 +3,22 @@ import {AbsoluteFill, Img, interpolate, spring, staticFile, useCurrentFrame, use
 import type {SceneType} from "../types";
 import {detectOverlayProp, detectSceneFromQuestion, type OverlayPropType} from "./detect-scene";
 import {normalizeGkImagePath, resolveGkImageFromQuestion} from "./gk-images";
+import {
+  AgricultureSquareScene,
+  AwardsSquareScene,
+  BiologySquareScene,
+  ChemistrySquareScene,
+  CultureSquareScene,
+  CurrentSquareScene,
+  DefenceSquareScene,
+  EconomySquareScene,
+  EnvironmentSquareScene,
+  MapSquareScene,
+  PhysicsSquareScene,
+  PolitySquareScene,
+  SportsSquareScene,
+  TransportSquareScene,
+} from "./GkTopicScenes";
 
 const RiverSquareScene: React.FC = () => {
   const frame = useCurrentFrame();
@@ -792,6 +808,20 @@ const SCENE_TOPIC_META: Record<SceneType, {label: string; accent: string}> = {
   tech: {label: "तकनीक", accent: "#22d3ee"},
   history: {label: "इतिहास", accent: "#fbbf24"},
   general: {label: "सामान्य ज्ञान", accent: "#93c5fd"},
+  polity: {label: "संविधान", accent: "#fde047"},
+  map: {label: "भूगोल", accent: "#5eead4"},
+  physics: {label: "भौतिकी", accent: "#38bdf8"},
+  chemistry: {label: "रसायन", accent: "#34d399"},
+  biology: {label: "जीव विज्ञान", accent: "#4ade80"},
+  economy: {label: "अर्थव्यवस्था", accent: "#10b981"},
+  culture: {label: "कला-संस्कृति", accent: "#fb923c"},
+  sports: {label: "खेल", accent: "#86efac"},
+  awards: {label: "पुरस्कार", accent: "#facc15"},
+  defence: {label: "रक्षा", accent: "#22c55e"},
+  environment: {label: "पर्यावरण", accent: "#4ade80"},
+  transport: {label: "परिवहन", accent: "#38bdf8"},
+  agriculture: {label: "कृषि", accent: "#a3e635"},
+  current: {label: "करंट अफेयर्स", accent: "#fb7185"},
 };
 
 const OverlayPropLayer: React.FC<{
@@ -1098,6 +1128,48 @@ export const SquareSceneFrame: React.FC<SquareSceneFrameProps> = ({
       case "dam":
       case "sea":
         sceneElement = <RiverSquareScene />;
+        break;
+      case "polity":
+        sceneElement = <PolitySquareScene />;
+        break;
+      case "map":
+        sceneElement = <MapSquareScene />;
+        break;
+      case "physics":
+        sceneElement = <PhysicsSquareScene />;
+        break;
+      case "chemistry":
+        sceneElement = <ChemistrySquareScene />;
+        break;
+      case "biology":
+        sceneElement = <BiologySquareScene />;
+        break;
+      case "economy":
+        sceneElement = <EconomySquareScene />;
+        break;
+      case "culture":
+        sceneElement = <CultureSquareScene />;
+        break;
+      case "sports":
+        sceneElement = <SportsSquareScene />;
+        break;
+      case "awards":
+        sceneElement = <AwardsSquareScene />;
+        break;
+      case "defence":
+        sceneElement = <DefenceSquareScene />;
+        break;
+      case "environment":
+        sceneElement = <EnvironmentSquareScene />;
+        break;
+      case "transport":
+        sceneElement = <TransportSquareScene />;
+        break;
+      case "agriculture":
+        sceneElement = <AgricultureSquareScene />;
+        break;
+      case "current":
+        sceneElement = <CurrentSquareScene />;
         break;
       case "general":
       default:

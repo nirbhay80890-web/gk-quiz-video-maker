@@ -62,12 +62,50 @@ const VALID_SCENES = new Set<SceneType>([
   "tech",
   "history",
   "general",
+  "polity",
+  "map",
+  "physics",
+  "chemistry",
+  "biology",
+  "economy",
+  "culture",
+  "sports",
+  "awards",
+  "defence",
+  "environment",
+  "transport",
+  "agriculture",
+  "current",
 ]);
+
+const SCENE_ALIASES: Record<string, SceneType> = {
+  ocean: "sea",
+  rail: "transport",
+  railway: "transport",
+  railways: "transport",
+  science: "physics",
+  bio: "biology",
+  chem: "chemistry",
+  constitution: "polity",
+  geo: "map",
+  geography: "map",
+  econ: "economy",
+  economics: "economy",
+  sport: "sports",
+  award: "awards",
+  defense: "defence",
+  env: "environment",
+  agri: "agriculture",
+  ca: "current",
+  "current-affairs": "current",
+  "current affairs": "current",
+  gk: "general",
+};
 
 function parseSceneValue(raw: string | undefined): SceneType | undefined {
   const clean = (raw ?? "").trim().toLowerCase();
   if (!clean) return undefined;
-  if (clean === "ocean") return "sea";
+  if (clean in SCENE_ALIASES) return SCENE_ALIASES[clean];
   if (VALID_SCENES.has(clean as SceneType)) {
     return clean as SceneType;
   }
