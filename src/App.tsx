@@ -906,33 +906,46 @@ export const App: React.FC = () => {
     !isRendering && parsed.errors.length === 0 && parsed.questions.length > 0;
 
   return (
-    <div className="h-screen overflow-hidden bg-slate-950 text-slate-100 flex flex-col">
+    <div className="h-screen overflow-hidden glass-app-bg text-slate-100 flex flex-col">
+      {/* Subtle calm blurred ambient orbs */}
+      <div className="glass-orb-emerald" aria-hidden="true" />
+      <div className="glass-orb-cyan" aria-hidden="true" />
+
       {/* Header */}
-      <header className="shrink-0 border-b border-slate-800 bg-slate-900/95 px-6 py-3 flex items-center justify-between gap-4">
+      <header className="relative z-10 shrink-0 glass-header px-6 py-3 flex items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2.5">
-            <h1 className="text-xl font-extrabold tracking-tight text-white">
+            <h1 className="text-xl font-extrabold tracking-tight text-slate-100">
               GK Quiz Video Maker
             </h1>
-            <span className="rounded-full bg-amber-500/20 border border-amber-400/40 px-2.5 py-0.5 text-xs font-bold text-amber-300">
-              v0.10.0
+            <span className="rounded-full bg-emerald-500/15 border border-emerald-400/35 px-2.5 py-0.5 text-[11px] font-bold text-emerald-300">
+              Glass UI
+            </span>
+            <span className="rounded-full bg-white/5 border border-white/10 px-2.5 py-0.5 text-[11px] font-semibold text-slate-300">
+              {isRendering
+                ? "Rendering…"
+                : parsed.errors.length > 0
+                  ? "Fix Errors"
+                  : parsed.questions.length > 0
+                    ? "Draft Saved · Ready"
+                    : "Draft Ready"}
             </span>
           </div>
           <p className="text-xs text-slate-400 mt-0.5">
-            Swara / Madhur आवाज़, अपनी Intro/Outro audio, optional Explanation, बड़े options, Batch split और 8 templates
+            Swara / Madhur आवाज़, Auto Real Photos, Batch split और 8 templates — clean 3-step workflow
           </p>
         </div>
 
         <div className="flex items-center gap-2 text-xs text-slate-300">
-          <div className="flex items-center rounded-lg bg-slate-950 border border-slate-700 p-0.5">
+          <div className="flex items-center rounded-xl glass-pill p-0.5">
             {ASPECT_RATIO_OPTIONS.map((opt) => (
               <button
                 key={opt.value}
                 type="button"
                 onClick={() => setAspectRatio(opt.value)}
-                className={`rounded-md px-2.5 py-1 text-[11px] font-bold cursor-pointer ${
+                className={`rounded-lg px-2.5 py-1 text-[11px] font-bold cursor-pointer transition-colors ${
                   aspectRatio === opt.value
-                    ? "bg-amber-500 text-slate-950"
+                    ? "bg-emerald-500 text-slate-950 shadow-sm"
                     : "text-slate-300 hover:text-white"
                 }`}
               >
@@ -940,22 +953,22 @@ export const App: React.FC = () => {
               </button>
             ))}
           </div>
-          <span className="rounded-lg bg-slate-800 border border-slate-700 px-2.5 py-1 font-semibold">
+          <span className="glass-pill px-2.5 py-1 font-semibold text-slate-200">
             {aspectRatio === "16:9" ? "1920 × 1080" : "1080 × 1920"}
           </span>
-          <span className="rounded-lg bg-slate-800 border border-slate-700 px-2.5 py-1 font-semibold">
+          <span className="glass-pill px-2.5 py-1 font-semibold text-slate-200">
             सवाल: {parsed.questions.length}
           </span>
           {isMultiBatch ? (
-            <span className="rounded-lg bg-sky-950/70 border border-sky-500/40 px-2.5 py-1 font-semibold text-sky-300">
+            <span className="rounded-xl bg-cyan-500/15 border border-cyan-400/35 px-2.5 py-1 font-semibold text-cyan-200">
               {batches.length} Videos
             </span>
           ) : null}
           <span
-            className={`rounded-lg border px-2.5 py-1 font-semibold ${
+            className={`rounded-xl border px-2.5 py-1 font-semibold ${
               estDurationSec <= 78
-                ? "bg-emerald-950/60 border-emerald-600/40 text-emerald-300"
-                : "bg-amber-950/60 border-amber-500/40 text-amber-300"
+                ? "bg-emerald-500/15 border-emerald-400/35 text-emerald-300"
+                : "bg-amber-500/15 border-amber-400/35 text-amber-300"
             }`}
           >
             ~{estDurationSec}s
@@ -964,11 +977,11 @@ export const App: React.FC = () => {
       </header>
 
       {/* Main Split View */}
-      <main className="flex-1 min-h-0 flex overflow-hidden">
+      <main className="relative z-10 flex-1 min-h-0 flex overflow-hidden">
         {/* Left Form */}
         <div className="flex-1 min-w-0 overflow-y-auto px-6 py-4 flex flex-col gap-3.5">
           {/* Channel Profile (dropdown + Save + Delete) */}
-          <section className="rounded-2xl bg-slate-900 border border-slate-800 px-4 py-2.5 flex flex-wrap items-center gap-2">
+          <section className="glass-card px-4 py-2.5 flex flex-wrap items-center gap-2">
             <span className="text-xs font-bold text-amber-300 shrink-0">Profile:</span>
             <select
               value={selectedProfileId}
@@ -1000,7 +1013,7 @@ export const App: React.FC = () => {
           </section>
 
           {/* 8 Template Selector */}
-          <section className="rounded-2xl bg-slate-900 border border-slate-800 p-4 flex flex-col gap-2.5">
+          <section className="glass-card p-4 flex flex-col gap-2.5">
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-bold text-amber-300">
                 0. Template चुनें (8 अलग design, layout, font और timer)
@@ -1067,7 +1080,7 @@ export const App: React.FC = () => {
           </section>
 
           {/* Title & Branding */}
-          <section className="rounded-2xl bg-slate-900 border border-slate-800 p-4 flex flex-col gap-3">
+          <section className="glass-card p-4 flex flex-col gap-3">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-bold text-amber-300 mb-1">
@@ -1128,7 +1141,7 @@ export const App: React.FC = () => {
           </section>
 
           {/* Intro */}
-          <section className="rounded-2xl bg-slate-900 border border-slate-800 p-4 flex flex-col gap-2">
+          <section className="glass-card p-4 flex flex-col gap-2">
             <div className="flex items-center justify-between">
               <label className="text-xs font-bold text-amber-300">
                 1. Intro (वैकल्पिक — आवाज़ के साथ शब्द-दर-शब्द highlight)
@@ -1175,11 +1188,12 @@ export const App: React.FC = () => {
             </div>
           </section>
 
-          {/* Questions CSV / TSV */}
-          <section className="rounded-2xl bg-slate-900 border border-slate-800 p-4 flex flex-col gap-2.5">
+          {/* Step 1 — Questions CSV / TSV */}
+          <section className="glass-card p-4 flex flex-col gap-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <label className="text-xs font-bold text-amber-300">
-                2. सवाल (CSV paste, Google Sheets copy-paste या file चुनें)
+              <label className="flex items-center gap-2 text-xs font-bold text-emerald-300">
+                <span className="glass-step-badge">1</span>
+                <span>Step 1 — सवाल / CSV (paste, Google Sheets या file चुनें)</span>
               </label>
               <div className="flex flex-wrap items-center gap-1.5">
                 <button
@@ -1530,7 +1544,7 @@ export const App: React.FC = () => {
           </section>
 
           {/* Outro */}
-          <section className="rounded-2xl bg-slate-900 border border-slate-800 p-4 flex flex-col gap-2">
+          <section className="glass-card p-4 flex flex-col gap-2">
             <div className="flex items-center justify-between">
               <label className="text-xs font-bold text-amber-300">
                 3. Outro (वैकल्पिक — आवाज़ के साथ शब्द-दर-शब्द highlight)
@@ -1578,7 +1592,7 @@ export const App: React.FC = () => {
           </section>
 
           {/* Expressive Voice Sliders (Swara / Madhur) + Options & Explanation Toggle */}
-          <section className="rounded-2xl bg-slate-900 border border-slate-800 p-4 flex flex-col gap-3">
+          <section className="glass-card p-4 flex flex-col gap-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-3">
                 <span className="text-xs font-bold text-amber-300">
@@ -1822,7 +1836,7 @@ export const App: React.FC = () => {
           </section>
 
           {/* 5. Music (4 Monetize-Safe CC0 Tracks + License + Volume + Custom File) & Transition SFX */}
-          <section className="rounded-2xl bg-slate-900 border border-slate-800 p-4 flex flex-col gap-3">
+          <section className="glass-card p-4 flex flex-col gap-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-xs font-bold text-amber-300">
                 5. Background Music (4 Monetize-Safe Tracks) और Transition Sound
@@ -1984,10 +1998,66 @@ export const App: React.FC = () => {
             )}
           </section>
 
-          {/* Export Bar */}
-          <section className="rounded-2xl bg-slate-900 border border-slate-800 p-4 flex flex-col gap-2.5">
+          {/* Step 2 — Quick Settings Glass Pill Bar */}
+          <section className="glass-card px-4 py-3 flex flex-wrap items-center justify-between gap-2.5">
+            <div className="flex items-center gap-2 text-xs font-bold text-emerald-300">
+              <span className="glass-step-badge">2</span>
+              <span>Step 2 — Quick Settings</span>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex items-center rounded-xl glass-pill p-0.5">
+                {ASPECT_RATIO_OPTIONS.map((opt) => (
+                  <button
+                    key={`quick-${opt.value}`}
+                    type="button"
+                    onClick={() => setAspectRatio(opt.value)}
+                    className={`rounded-lg px-2.5 py-1 text-[11px] font-bold cursor-pointer transition-colors ${
+                      aspectRatio === opt.value
+                        ? "bg-emerald-500 text-slate-950"
+                        : "text-slate-300 hover:text-white"
+                    }`}
+                  >
+                    {opt.value}
+                  </button>
+                ))}
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={autoRealPhotos}
+                onClick={() => setAutoRealPhotos((v) => !v)}
+                className={`rounded-xl border px-3 py-1.5 text-[11px] font-bold cursor-pointer flex items-center gap-2 transition-colors ${
+                  autoRealPhotos
+                    ? "bg-emerald-500/18 border-emerald-400/40 text-emerald-200"
+                    : "glass-pill text-slate-300"
+                }`}
+              >
+                <span
+                  className={`w-2 h-2 rounded-full ${
+                    autoRealPhotos ? "bg-emerald-400" : "bg-slate-500"
+                  }`}
+                />
+                <span>Auto Real Photos: {autoRealPhotos ? "ON" : "OFF"}</span>
+              </button>
+              <span className="glass-pill px-3 py-1.5 text-[11px] font-bold text-slate-200">
+                {isMultiBatch ? `Batch (${batches.length} Videos)` : "Single Video"}
+              </span>
+            </div>
+          </section>
+
+          {/* Step 3 — Generate / Export Bar */}
+          <section className="glass-card p-4 flex flex-col gap-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-xs font-bold text-emerald-300">
+                <span className="glass-step-badge">3</span>
+                <span>Step 3 — Generate Video</span>
+              </div>
+              <span className="text-[11px] text-slate-400">
+                {canRender ? "सब तैयार है — MP4 बनाएँ" : "सवाल check करें"}
+              </span>
+            </div>
             {duplicateQuestions.length > 0 ? (
-              <div className="rounded-xl bg-amber-950/60 border border-amber-500/50 px-3.5 py-2 text-xs text-amber-200 flex flex-wrap items-center justify-between gap-2">
+              <div className="rounded-xl bg-amber-950/50 border border-amber-400/35 px-3.5 py-2 text-xs text-amber-200 flex flex-wrap items-center justify-between gap-2">
                 <span>
                   ⚠ <b>चेतावनी:</b> {duplicateQuestions.length} सवाल पहले भी बन चुके हैं (जैसे: &quot;
                   {duplicateQuestions[0].slice(0, 60)}
@@ -2000,7 +2070,7 @@ export const App: React.FC = () => {
                     setQuestionHistory([]);
                     setStatusMessage("सवाल history साफ़ कर दी गई।");
                   }}
-                  className="rounded-lg bg-amber-900/70 hover:bg-amber-800 border border-amber-500/40 px-2.5 py-1 text-[11px] font-bold text-amber-100 cursor-pointer shrink-0"
+                  className="rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 px-2.5 py-1 text-[11px] font-bold text-amber-100 cursor-pointer shrink-0"
                 >
                   History साफ़ करें
                 </button>
@@ -2011,7 +2081,7 @@ export const App: React.FC = () => {
                 type="button"
                 disabled={!canRender || isRenderingThumbnail}
                 onClick={handleRenderClick}
-                className="flex-1 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:bg-slate-700 disabled:text-slate-400 text-slate-950 font-extrabold text-base py-3 px-5 cursor-pointer disabled:cursor-not-allowed shadow-lg shadow-amber-500/15"
+                className="flex-1 rounded-xl glass-cta font-extrabold text-base py-3 px-5 cursor-pointer disabled:cursor-not-allowed"
               >
                 {isRendering
                   ? batchTotalCount > 1
@@ -2027,7 +2097,7 @@ export const App: React.FC = () => {
                 type="button"
                 disabled={isRendering || isRenderingThumbnail}
                 onClick={handleThumbnailClick}
-                className="rounded-xl bg-sky-600 hover:bg-sky-500 disabled:bg-slate-700 disabled:text-slate-400 text-white font-bold text-sm py-3 px-4 cursor-pointer disabled:cursor-not-allowed shrink-0"
+                className="rounded-xl bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/35 disabled:opacity-40 text-cyan-100 font-bold text-sm py-3 px-4 cursor-pointer disabled:cursor-not-allowed shrink-0 transition-colors"
               >
                 {isRenderingThumbnail ? "Thumbnail बन रहा..." : "Thumbnail बनाएँ"}
               </button>
@@ -2154,10 +2224,10 @@ export const App: React.FC = () => {
         </div>
 
         {/* Right Live Preview */}
-        <aside className="w-[368px] shrink-0 border-l border-slate-800 bg-slate-900/60 px-5 py-4 flex flex-col items-center gap-3 overflow-y-auto">
+        <aside className="w-[368px] shrink-0 border-l border-white/10 bg-[#081116]/55 backdrop-blur-xl px-5 py-4 flex flex-col items-center gap-3 overflow-y-auto">
           <div className="w-full flex items-center justify-between">
-            <h2 className="text-sm font-bold text-white">Live Animated Preview</h2>
-            <span className="text-[11px] text-amber-300 font-semibold">
+            <h2 className="text-sm font-bold text-slate-100">Live Animated Preview</h2>
+            <span className="rounded-full bg-emerald-500/15 border border-emerald-400/35 px-2.5 py-0.5 text-[11px] text-emerald-300 font-semibold">
               {aspectRatio === "16:9" ? "16:9 Long" : "9:16 Shorts"}
             </span>
           </div>
@@ -2165,7 +2235,7 @@ export const App: React.FC = () => {
           <div
             className={`${
               aspectRatio === "16:9" ? "w-[330px]" : "w-[300px]"
-            } rounded-2xl overflow-hidden border-2 border-slate-700 shadow-2xl bg-black`}
+            } rounded-2xl overflow-hidden border border-white/15 shadow-2xl shadow-black/50 bg-black`}
           >
             <Player
               key={aspectRatio}
