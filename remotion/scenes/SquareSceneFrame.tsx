@@ -1030,6 +1030,52 @@ const AnimatedPhotoLayer: React.FC<{src: string}> = ({src}) => {
   );
 };
 
+const AMBIENT_PARTICLES = [
+  {x: 68, y: 112, r: 3.2, sx: 11, sy: -14, p: 0.4, c: "#fef9c3"},
+  {x: 158, y: 268, r: 2.4, sx: -8, sy: -18, p: 1.7, c: "#e0f2fe"},
+  {x: 248, y: 412, r: 3.6, sx: 9, sy: -12, p: 2.6, c: "#fde68a"},
+  {x: 342, y: 164, r: 2.8, sx: -10, sy: -16, p: 0.9, c: "#f8fafc"},
+  {x: 426, y: 318, r: 2.2, sx: 12, sy: -15, p: 3.1, c: "#bae6fd"},
+  {x: 512, y: 224, r: 3.4, sx: -9, sy: -13, p: 2.0, c: "#fef08a"},
+  {x: 196, y: 492, r: 2.6, sx: 7, sy: -17, p: 4.0, c: "#f1f5f9"},
+  {x: 468, y: 468, r: 3.0, sx: -11, sy: -14, p: 1.3, c: "#e0f2fe"},
+];
+
+const AmbientParticlesLayer: React.FC<{isUrgent: boolean}> = ({isUrgent}) => {
+  const frame = useCurrentFrame();
+  const {fps} = useVideoConfig();
+  const t = frame / Math.max(1, fps);
+  const speed = isUrgent ? 1.45 : 1;
+
+  return (
+    <svg
+      viewBox="0 0 600 600"
+      width="100%"
+      height="100%"
+      preserveAspectRatio="xMidYMid slice"
+      style={{position: "absolute", inset: 0, pointerEvents: "none"}}
+    >
+      {AMBIENT_PARTICLES.map((pt, idx) => {
+        const driftX = pt.x + Math.sin(t * 0.55 * speed + pt.p) * 18 + ((t * pt.sx * speed) % 600);
+        const rawY = pt.y + t * pt.sy * speed;
+        const wrappedX = ((driftX % 600) + 600) % 600;
+        const wrappedY = ((rawY % 600) + 600) % 600;
+        const shimmer = 0.22 + 0.38 * (0.5 + 0.5 * Math.sin(t * 2.1 * speed + pt.p));
+        return (
+          <circle
+            key={idx}
+            cx={wrappedX}
+            cy={wrappedY}
+            r={pt.r}
+            fill={pt.c}
+            opacity={shimmer}
+          />
+        );
+      })}
+    </svg>
+  );
+};
+
 export type SquareSceneFrameProps = {
   scene?: SceneType;
   image?: string;
@@ -1053,7 +1099,8 @@ export const SquareSceneFrame: React.FC<SquareSceneFrameProps> = ({
 }) => {
   const frame = useCurrentFrame();
   const {fps} = useVideoConfig();
-  const t = frame / Math.max(1, fps);
+  const safeFps = Math.max(2, Math.round(fps));
+  const t = frame / safeFps;
 
   // Priority order:
   // 1) Explicit CSV `image` -> AnimatedPhotoLayer
@@ -1076,34 +1123,79 @@ export const SquareSceneFrame: React.FC<SquareSceneFrameProps> = ({
 
   const isLastThreeSec = isInCountdown && countdownSecondsLeft <= 3;
 
-  // 3-phase motion:
-  // 1) Question phase: calm scale 1
-  // 2) Last 3 sec timer phase: smooth interpolate zoom-in (1 -> 1.06) + subtle beat pulse
-  // 3) Reveal phase: crisp spring settle + subtle glow pulse
-  const urgentZoom = isLastThreeSec
-    ? interpolate(countdownSecondsLeft, [0, 3], [1.06, 1], {
-        extrapolateLeft: "clamp",
-        extrapolateRight: "clamp",
-      }) +
-      Math.sin(t * 8.5) * 0.008
-    : 1;
-
-  const revealVal = isRevealed ? (revealSpring ?? 1) : 0;
-  const revealScale = isRevealed
-    ? interpolate(revealVal, [0, 0.5, 1], [1.03, 1.015, 1], {
+  // Tick-synced micro-action (every 1s tick during countdown)
+  const tickFrame = frame % safeFps;
+  const tickPeak = Math.min(safeFps - 1, Math.max(1, Math.round(safeFps * 0.16)));
+  const tickBeatScale = isInCountdown
+    ? interpolate(tickFrame, [0, tickPeak, safeFps], [isLastThreeSec ? 1.022 : 1.012, 1, 1], {
         extrapolateLeft: "clamp",
         extrapolateRight: "clamp",
       })
     : 1;
+  const tickGlowOpacity = isInCountdown
+    ? interpolate(tickFrame, [0, tickPeak, safeFps], [isLastThreeSec ? 0.62 : 0.28, 0.16, 0.08], {
+        extrapolateLeft: "clamp",
+        extrapolateRight: "clamp",
+      })
+    : 0;
+  const urgentShakeDecay = isLastThreeSec
+    ? interpolate(tickFrame, [0, tickPeak, safeFps], [1, 0.35, 0], {
+        extrapolateLeft: "clamp",
+        extrapolateRight: "clamp",
+      })
+    : 0;
+  const microShakeX = isLastThreeSec ? Math.sin(t * 42) * 2 * urgentShakeDecay : 0;
 
-  const sceneScale = isRevealed ? revealScale : urgentZoom;
+  // Parallax drift (background slow, foreground overlay slightly more responsive)
+  const bgParallaxX = Math.sin(t * 0.45) * 4;
+  const bgParallaxY = Math.cos(t * 0.38) * 3;
+  const fgParallaxX = Math.sin(t * 0.45) * 8;
+  const fgParallaxY = Math.cos(t * 0.38) * 5.5;
+
+  // 3-phase motion:
+  // 1) Question phase: calm scale 1.02 (slight overscan for clean parallax drift)
+  // 2) Last 3 sec timer phase: smooth interpolate zoom-in (1.02 -> 1.07) + tick beat
+  // 3) Reveal phase: crisp spring settle + subtle glow pulse
+  const urgentZoom = isLastThreeSec
+    ? interpolate(countdownSecondsLeft, [0, 3], [1.07, 1.02], {
+        extrapolateLeft: "clamp",
+        extrapolateRight: "clamp",
+      }) +
+      Math.sin(t * 8.5) * 0.008
+    : 1.02;
+
+  const revealVal = isRevealed ? (revealSpring ?? 1) : 0;
+  const revealScale = isRevealed
+    ? interpolate(revealVal, [0, 0.5, 1], [1.05, 1.03, 1.02], {
+        extrapolateLeft: "clamp",
+        extrapolateRight: "clamp",
+      })
+    : 1.02;
+
+  const sceneScale = (isRevealed ? revealScale : urgentZoom) * tickBeatScale;
   const revealGlowOpacity = isRevealed
     ? interpolate(revealVal, [0, 1], [0, 0.55], {
         extrapolateLeft: "clamp",
         extrapolateRight: "clamp",
       }) +
-      Math.sin(t * 4.2) * 0.1
+      Math.sin(t * 4.2) * 0.08
     : 0;
+
+  // One-shot expanding center-to-edge reveal glow ring
+  const revealRingRadius = interpolate(revealVal, [0, 1], [28, 360], {
+    extrapolateLeft: "clamp",
+    extrapolateRight: "clamp",
+  });
+  const revealRingOpacity = isRevealed
+    ? interpolate(revealVal, [0, 0.18, 1], [0.85, 0.58, 0], {
+        extrapolateLeft: "clamp",
+        extrapolateRight: "clamp",
+      })
+    : 0;
+  const revealStripSlideY = interpolate(revealVal, [0, 1], [28, 0], {
+    extrapolateLeft: "clamp",
+    extrapolateRight: "clamp",
+  });
 
   const meta = SCENE_TOPIC_META[resolvedScene] ?? SCENE_TOPIC_META.general;
 
@@ -1180,24 +1272,74 @@ export const SquareSceneFrame: React.FC<SquareSceneFrameProps> = ({
 
   return (
     <AbsoluteFill style={{overflow: "hidden"}}>
-      {/* Animated scene background with 3-phase scale */}
+      {/* Animated scene background with 3-phase scale + tick beat + parallax + subtle last-3s micro-shake */}
       <AbsoluteFill
         style={{
-          transform: `scale(${sceneScale})`,
+          transform: `translate3d(${bgParallaxX + microShakeX}px, ${bgParallaxY}px, 0) scale(${sceneScale})`,
           transformOrigin: "center center",
         }}
       >
         {sceneElement}
       </AbsoluteFill>
 
-      {/* Question-type pure-SVG overlay prop (subtle, non-cluttered) */}
+      {/* Ambient drifting dust/spark particles over both SVG scenes and photos */}
+      <AmbientParticlesLayer isUrgent={isLastThreeSec} />
+
+      {/* Question-type pure-SVG overlay prop with slightly more responsive foreground parallax */}
       {activeProp ? (
-        <OverlayPropLayer prop={activeProp} isUrgent={isLastThreeSec} />
+        <AbsoluteFill
+          style={{
+            transform: `translate3d(${fgParallaxX + microShakeX * 0.5}px, ${fgParallaxY}px, 0)`,
+            pointerEvents: "none",
+          }}
+        >
+          <OverlayPropLayer prop={activeProp} isUrgent={isLastThreeSec} />
+        </AbsoluteFill>
       ) : null}
 
-      {/* Reveal-phase subtle glow + bottom answer/fact highlight strip */}
+      {/* Contrast & readability vignette behind top corners (topic chip + timer) and bottom (answer/fact) */}
+      <div
+        style={{
+          position: "absolute",
+          inset: 0,
+          background:
+            "linear-gradient(to bottom, rgba(15, 23, 42, 0.56) 0%, rgba(15, 23, 42, 0) 24%, rgba(15, 23, 42, 0) 68%, rgba(15, 23, 42, 0.62) 100%)",
+          pointerEvents: "none",
+        }}
+      />
+
+      {/* Countdown tick border glow + last-3s rhythmic red-edge vignette pulse */}
+      {isInCountdown ? (
+        <AbsoluteFill
+          style={{
+            pointerEvents: "none",
+            boxShadow: isLastThreeSec
+              ? `inset 0 0 68px rgba(239, 68, 68, ${tickGlowOpacity}), inset 0 0 0 3px rgba(248, 113, 113, ${Math.min(0.85, tickGlowOpacity + 0.15)})`
+              : `inset 0 0 32px rgba(56, 189, 248, ${tickGlowOpacity})`,
+          }}
+        />
+      ) : null}
+
+      {/* Reveal-phase expanding center-to-edge glow ring + emerald edge pulse + slide-up bottom strip */}
       {isRevealed ? (
         <>
+          <svg
+            viewBox="0 0 600 600"
+            width="100%"
+            height="100%"
+            preserveAspectRatio="xMidYMid slice"
+            style={{position: "absolute", inset: 0, pointerEvents: "none"}}
+          >
+            <circle
+              cx="300"
+              cy="300"
+              r={revealRingRadius}
+              fill="none"
+              stroke="#6ee7b7"
+              strokeWidth="10"
+              opacity={revealRingOpacity}
+            />
+          </svg>
           <AbsoluteFill
             style={{
               pointerEvents: "none",
@@ -1210,13 +1352,14 @@ export const SquareSceneFrame: React.FC<SquareSceneFrameProps> = ({
               left: 0,
               right: 0,
               bottom: 0,
-              height: "42%",
+              height: "44%",
               background:
-                "linear-gradient(to top, rgba(15, 23, 42, 0.56), rgba(15, 23, 42, 0))",
+                "linear-gradient(to top, rgba(15, 23, 42, 0.72), rgba(15, 23, 42, 0))",
               opacity: interpolate(revealVal, [0, 1], [0, 1], {
                 extrapolateLeft: "clamp",
                 extrapolateRight: "clamp",
               }),
+              transform: `translateY(${revealStripSlideY}px)`,
               pointerEvents: "none",
             }}
           />
@@ -1235,14 +1378,14 @@ export const SquareSceneFrame: React.FC<SquareSceneFrameProps> = ({
           gap: 8,
           padding: "7px 14px",
           borderRadius: 999,
-          backgroundColor: "rgba(15, 23, 42, 0.72)",
+          backgroundColor: "rgba(15, 23, 42, 0.76)",
           border: `2px solid ${meta.accent}`,
           color: "#f8fafc",
           fontSize: 22,
           fontWeight: 700,
           lineHeight: 1.1,
           letterSpacing: 0.2,
-          boxShadow: "0 4px 12px rgba(0, 0, 0, 0.28)",
+          boxShadow: "0 4px 12px rgba(0, 0, 0, 0.32)",
           pointerEvents: "none",
         }}
       >
