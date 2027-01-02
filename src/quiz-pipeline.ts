@@ -212,6 +212,7 @@ export async function prepareQuizVideoJob({
     getDimensionsForAspectRatio(aspectRatio);
   const usedPhotoUrls = new Set<string>();
   let photoFallbackCount = 0;
+  let lastPhotoFailureReason = "";
   const safeCountdownSec: CountdownSeconds =
     countdownSeconds === 5 || countdownSeconds === 10
       ? countdownSeconds
@@ -522,10 +523,13 @@ export async function prepareQuizVideoJob({
           usedUrls: usedPhotoUrls,
           cacheDir: imageCacheDir,
         });
-        if (fetched) {
-          resolvedImage = fetched;
+        if (fetched.dataUri) {
+          resolvedImage = fetched.dataUri;
         } else {
           photoFallbackCount += 1;
+          if (fetched.reason) {
+            lastPhotoFailureReason = fetched.reason;
+          }
         }
       }
 
@@ -568,8 +572,9 @@ export async function prepareQuizVideoJob({
     }
 
     if (photoFallbackCount > 0) {
+      const reasonSuffix = lastPhotoFailureReason ? ` (${lastPhotoFailureReason})` : "";
       onStatus?.(
-        `सूचना: ${photoFallbackCount} सवाल के लिए online photo नहीं मिली — animated SVG scene fallback use हुआ।`,
+        `सूचना: ${photoFallbackCount} सवाल के लिए online photo नहीं मिली${reasonSuffix} — animated SVG scene fallback use हुआ।`,
       );
     }
 

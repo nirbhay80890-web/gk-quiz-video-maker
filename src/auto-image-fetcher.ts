@@ -5,63 +5,90 @@ import {detectSceneFromQuestion} from "../remotion/scenes/detect-scene";
 import type {SceneType} from "../remotion/types";
 
 const WIKIMEDIA_API_ENDPOINT = "https://commons.wikimedia.org/w/api.php";
-const USER_AGENT = "gk-quiz-video-maker/1.0 (https://github.com/nirbhay80890-web/gk-quiz-video-maker)";
+const USER_AGENT =
+  "GKQuizVideoMaker/1.0 (https://github.com/nirbhay80890-web/gk-quiz-video-maker; electron-desktop)";
 const DEFAULT_TIMEOUT_MS = 7000;
 const MAX_IMAGE_BYTES = 2.5 * 1024 * 1024; // 2.5 MB cap for Remotion props safety
 const ALLOWED_MIME_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 
 const SCENE_SEARCH_HINTS: Record<SceneType, string[]> = {
-  river: ["India river landscape", "river water nature"],
+  river: ["Indian river", "river landscape India", "waterfall river"],
   dam: ["dam reservoir India", "hydroelectric dam"],
-  sea: ["ocean sea coastline", "blue sea beach"],
-  mountain: ["Himalaya mountain peak", "snow mountain range"],
+  sea: ["ocean sea coast", "blue sea beach"],
+  mountain: ["Himalaya mountain", "snow mountain peak"],
   space: ["rocket launch space", "planet galaxy NASA"],
-  tech: ["computer circuit board", "technology server hardware"],
-  history: ["India historical fort monument", "ancient temple architecture"],
-  general: ["India landscape heritage", "world globe knowledge"],
-  polity: ["Parliament of India New Delhi", "Supreme Court of India"],
-  map: ["India map globe atlas", "compass vintage map"],
-  physics: ["physics laboratory prism light", "electricity science experiment"],
+  tech: ["computer circuit board", "technology server"],
+  history: ["India historical fort", "ancient monument India"],
+  general: ["India heritage landscape", "world globe"],
+  polity: ["Parliament of India", "Supreme Court of India"],
+  map: ["India map atlas", "vintage compass map"],
+  physics: ["physics prism light", "electricity experiment"],
   chemistry: ["chemistry laboratory flask", "science test tubes"],
-  biology: ["DNA microscope cell biology", "green leaf plant macro"],
-  economy: ["Reserve Bank of India currency", "stock exchange finance building"],
-  culture: ["Indian classical dance festival", "traditional diya lamp culture"],
-  sports: ["cricket stadium match", "Olympic sports arena"],
-  awards: ["golden trophy medal award", "nobel prize ceremony"],
-  defence: ["Indian Air Force fighter jet", "naval ship radar defence"],
-  environment: ["national park wildlife forest", "wind turbine solar energy"],
-  transport: ["Indian Railways train bridge", "metro rail highway expressway"],
-  agriculture: ["wheat farm field India", "green rice paddy agriculture"],
-  current: ["newspaper headlines press conference", "summit conference hall"],
+  biology: ["DNA microscope cell", "green leaf macro"],
+  economy: ["Reserve Bank of India", "stock exchange finance"],
+  culture: ["Indian classical dance", "traditional diya festival"],
+  sports: ["cricket stadium match", "Olympic stadium"],
+  awards: ["golden trophy medal", "Nobel Prize ceremony"],
+  defence: ["Indian Air Force jet", "naval ship defence"],
+  environment: ["national park India", "wind turbine solar"],
+  transport: ["Indian Railways train", "metro rail bridge"],
+  agriculture: ["wheat field India", "rice paddy agriculture"],
+  current: ["press conference hall", "international summit"],
 };
 
-// Common Hindi GK proper nouns mapped to concise English Wikimedia search terms
+// MariaDB-backed Commons categories (bypass CirrusSearch completely when search is busy!)
+const SCENE_COMMONS_CATEGORIES: Record<SceneType, string[]> = {
+  river: ["Category:Rivers_of_India", "Category:Waterfalls_of_India"],
+  dam: ["Category:Dams_in_India"],
+  sea: ["Category:Coasts_of_India", "Category:Oceans"],
+  mountain: ["Category:Himalayas", "Category:Mountains_of_India"],
+  space: ["Category:Space_missions", "Category:Rockets"],
+  tech: ["Category:Integrated_circuits", "Category:Supercomputers"],
+  history: ["Category:Forts_in_India", "Category:Historical_monuments_in_India"],
+  general: ["Category:Geography_of_India", "Category:World_Heritage_Sites_in_India"],
+  polity: ["Category:Parliament_of_India", "Category:Supreme_Court_of_India"],
+  map: ["Category:Maps_of_India"],
+  physics: ["Category:Physics_experiments"],
+  chemistry: ["Category:Chemistry_laboratories"],
+  biology: ["Category:Microscopy"],
+  economy: ["Category:Reserve_Bank_of_India", "Category:Banknotes_of_India"],
+  culture: ["Category:Festivals_in_India", "Category:Classical_dances_of_India"],
+  sports: ["Category:Cricket_stadiums_in_India", "Category:Sports_in_India"],
+  awards: ["Category:Medals", "Category:Trophies"],
+  defence: ["Category:Indian_Air_Force", "Category:Indian_Navy"],
+  environment: ["Category:National_parks_of_India", "Category:Wind_turbines"],
+  transport: ["Category:Trains_of_India", "Category:Bridges_in_India"],
+  agriculture: ["Category:Agriculture_in_India"],
+  current: ["Category:Conferences_in_India"],
+};
+
+// Common Hindi GK proper nouns mapped to short English Wikimedia search terms
 const HINDI_ENTITY_MAP: Array<[string, string]> = [
-  ["गंगा", "Ganga river India"],
-  ["यमुना", "Yamuna river India"],
-  ["गोदावरी", "Godavari river India"],
-  ["कृष्णा", "Krishna river India"],
-  ["कावेरी", "Kaveri river India"],
-  ["नर्मदा", "Narmada river India"],
-  ["ताप्ती", "Tapi river India"],
+  ["गंगा", "Ganga river"],
+  ["यमुना", "Yamuna river"],
+  ["गोदावरी", "Godavari river"],
+  ["कृष्णा", "Krishna river"],
+  ["कावेरी", "Kaveri river"],
+  ["नर्मदा", "Narmada river"],
+  ["ताप्ती", "Tapi river"],
   ["ब्रह्मपुत्र", "Brahmaputra river"],
   ["सिंधु", "Indus river"],
   ["कोसी", "Kosi river"],
   ["नील", "Nile river"],
   ["अमेज़न", "Amazon river"],
   ["अमेजन", "Amazon river"],
-  ["टिहरी", "Tehri dam Uttarakhand"],
-  ["भाखड़ा", "Bhakra dam India"],
-  ["हीराकुंड", "Hirakud dam Odisha"],
+  ["टिहरी", "Tehri dam"],
+  ["भाखड़ा", "Bhakra dam"],
+  ["हीराकुंड", "Hirakud dam"],
   ["सरदार सरोवर", "Sardar Sarovar dam"],
   ["एवरेस्ट", "Mount Everest"],
   ["कंचनजंगा", "Kanchenjunga peak"],
   ["हिमालय", "Himalaya mountains"],
   ["अरावली", "Aravalli range"],
-  ["ताजमहल", "Taj Mahal Agra"],
-  ["ताज महल", "Taj Mahal Agra"],
+  ["ताजमहल", "Taj Mahal"],
+  ["ताज महल", "Taj Mahal"],
   ["लाल किला", "Red Fort Delhi"],
-  ["कुतुब मीनार", "Qutub Minar Delhi"],
+  ["कुतुब मीनार", "Qutub Minar"],
   ["इंडिया गेट", "India Gate Delhi"],
   ["संसद", "Parliament of India"],
   ["सुप्रीम कोर्ट", "Supreme Court of India"],
@@ -69,14 +96,14 @@ const HINDI_ENTITY_MAP: Array<[string, string]> = [
   ["इसरो", "ISRO rocket"],
   ["मंगल", "Mars planet"],
   ["शनि", "Saturn planet"],
-  ["सूर्य", "Sun solar flare"],
+  ["सूर्य", "Sun solar"],
   ["चाँद", "Moon craters"],
   ["चांद", "Moon craters"],
   ["वंदे भारत", "Vande Bharat Express"],
-  ["बुलेट ट्रेन", "Shinkansen bullet train"],
-  ["राफेल", "Dassault Rafale jet"],
+  ["बुलेट ट्रेन", "Shinkansen train"],
+  ["राफेल", "Dassault Rafale"],
   ["ब्रह्मोस", "BrahMos missile"],
-  ["भारत रत्न", "Bharat Ratna medal"],
+  ["भारत रत्न", "Bharat Ratna"],
   ["नोबेल", "Nobel Prize medal"],
   ["हवा महल", "Hawa Mahal Jaipur"],
   ["चारमीनार", "Charminar Hyderabad"],
@@ -110,6 +137,13 @@ type WikimediaPage = {
   }>;
 };
 
+type CandidatePhoto = {key: string; url: string; mime: string};
+
+export type AutoPhotoResult = {
+  dataUri: string | null;
+  reason?: string;
+};
+
 function mimeToExt(mime: string): string {
   if (mime === "image/png") return ".png";
   if (mime === "image/webp") return ".webp";
@@ -121,6 +155,14 @@ function extToMime(filePath: string): string {
   if (lower.endsWith(".png")) return "image/png";
   if (lower.endsWith(".webp")) return "image/webp";
   return "image/jpeg";
+}
+
+function formatErrorReason(err: unknown): string {
+  if (err instanceof Error) {
+    if (err.name === "AbortError") return "timeout";
+    return err.message.slice(0, 60);
+  }
+  return "network error";
 }
 
 function buildSearchQueries(
@@ -145,7 +187,7 @@ function buildSearchQueries(
     (tok) => !LATIN_STOPWORDS.has(tok),
   );
   if (latinTokens.length > 0) {
-    const uniqueTokens = Array.from(new Set(latinTokens)).slice(0, 3);
+    const uniqueTokens = Array.from(new Set(latinTokens)).slice(0, 2);
     const topicWord = scene === "general" ? "" : scene;
     const subjectQuery = [uniqueTokens.join(" "), topicWord].filter(Boolean).join(" ").trim();
     if (subjectQuery) {
@@ -153,7 +195,7 @@ function buildSearchQueries(
     }
   }
 
-  // 3) Scene-level landscape/photo fallbacks
+  // 3) Short English topic fallbacks
   const hints = SCENE_SEARCH_HINTS[scene] ?? SCENE_SEARCH_HINTS.general;
   for (const h of hints) {
     queries.push(h);
@@ -171,6 +213,7 @@ async function fetchWithTimeout(
   try {
     return await fetch(url, {
       signal: controller.signal,
+      redirect: "follow",
       headers: {
         "User-Agent": USER_AGENT,
         Accept: "application/json,image/*",
@@ -181,39 +224,34 @@ async function fetchWithTimeout(
   }
 }
 
-async function searchWikimediaCandidates(
-  query: string,
-  scene: SceneType,
+async function fetchWithOneRetry(
+  url: string,
   timeoutMs: number,
-): Promise<Array<{key: string; url: string; mime: string}>> {
-  const params = new URLSearchParams({
-    action: "query",
-    format: "json",
-    generator: "search",
-    gsrnamespace: "6",
-    gsrsearch: `${query} filetype:bitmap`,
-    gsrlimit: "20",
-    prop: "imageinfo",
-    iiprop: "url|size|mime",
-    iiurlwidth: "1024",
-    origin: "*",
-  });
+): Promise<Response> {
+  try {
+    const res = await fetchWithTimeout(url, timeoutMs);
+    if (res.status >= 500 || res.status === 429) {
+      return await fetchWithTimeout(url, timeoutMs);
+    }
+    return res;
+  } catch {
+    return await fetchWithTimeout(url, timeoutMs);
+  }
+}
 
-  const apiUrl = `${WIKIMEDIA_API_ENDPOINT}?${params.toString()}`;
-  const res = await fetchWithTimeout(apiUrl, timeoutMs);
-  if (!res.ok) return [];
-
-  const data = (await res.json()) as {
-    query?: {pages?: Record<string, WikimediaPage>};
-  };
-  const pages = Object.values(data.query?.pages ?? {});
-  const results: Array<{key: string; url: string; mime: string}> = [];
+function extractCandidates(
+  pages: WikimediaPage[],
+  scene: SceneType,
+): CandidatePhoto[] {
+  const results: CandidatePhoto[] = [];
 
   for (const page of pages) {
     const title = page.title ?? "";
     if (!title) continue;
     if (scene !== "map" && EXCLUDE_TITLE_RE.test(title)) continue;
-    if (scene === "map" && /\b(icon|logo|flag|stamp|signature|pdf|djvu)\b/i.test(title)) continue;
+    if (scene === "map" && /\b(icon|logo|flag|stamp|signature|pdf|djvu)\b/i.test(title)) {
+      continue;
+    }
 
     const info = page.imageinfo?.[0];
     if (!info) continue;
@@ -222,9 +260,9 @@ async function searchWikimediaCandidates(
 
     const width = info.thumbwidth ?? info.width ?? 0;
     const height = info.thumbheight ?? info.height ?? 0;
-    if (width < 480 || height < 320) continue;
+    if (width < 400 || height < 280) continue;
     const ratio = width / Math.max(1, height);
-    if (ratio < 0.9 || ratio > 2.6) continue;
+    if (ratio < 0.75 || ratio > 3.0) continue;
 
     const url = info.thumburl ?? info.url;
     if (!url || !/^https?:\/\//i.test(url)) continue;
@@ -239,12 +277,90 @@ async function searchWikimediaCandidates(
   return results;
 }
 
+async function searchWikimediaCandidates(
+  query: string,
+  scene: SceneType,
+  timeoutMs: number,
+): Promise<{candidates: CandidatePhoto[]; reason?: string}> {
+  const params = new URLSearchParams({
+    action: "query",
+    format: "json",
+    generator: "search",
+    gsrnamespace: "6",
+    gsrsearch: query,
+    gsrlimit: "20",
+    prop: "imageinfo",
+    iiprop: "url|size|mime",
+    iiurlwidth: "960",
+  });
+
+  const apiUrl = `${WIKIMEDIA_API_ENDPOINT}?${params.toString()}`;
+  const res = await fetchWithOneRetry(apiUrl, timeoutMs);
+  if (!res.ok) {
+    return {candidates: [], reason: `HTTP ${res.status}`};
+  }
+
+  const data = (await res.json()) as {
+    error?: {code?: string; info?: string};
+    query?: {pages?: Record<string, WikimediaPage>};
+  };
+  if (data.error?.code) {
+    return {candidates: [], reason: data.error.code};
+  }
+
+  const pages = Object.values(data.query?.pages ?? {});
+  const candidates = extractCandidates(pages, scene);
+  if (candidates.length === 0) {
+    return {candidates: [], reason: `0 results for "${query}"`};
+  }
+  return {candidates};
+}
+
+async function fetchCategoryCandidates(
+  categoryTitle: string,
+  scene: SceneType,
+  timeoutMs: number,
+): Promise<{candidates: CandidatePhoto[]; reason?: string}> {
+  const params = new URLSearchParams({
+    action: "query",
+    format: "json",
+    generator: "categorymembers",
+    gcmtype: "file",
+    gcmtitle: categoryTitle,
+    gcmlimit: "30",
+    prop: "imageinfo",
+    iiprop: "url|size|mime",
+    iiurlwidth: "960",
+  });
+
+  const apiUrl = `${WIKIMEDIA_API_ENDPOINT}?${params.toString()}`;
+  const res = await fetchWithOneRetry(apiUrl, timeoutMs);
+  if (!res.ok) {
+    return {candidates: [], reason: `HTTP ${res.status}`};
+  }
+
+  const data = (await res.json()) as {
+    error?: {code?: string};
+    query?: {pages?: Record<string, WikimediaPage>};
+  };
+  if (data.error?.code) {
+    return {candidates: [], reason: data.error.code};
+  }
+
+  const pages = Object.values(data.query?.pages ?? {});
+  const candidates = extractCandidates(pages, scene);
+  if (candidates.length === 0) {
+    return {candidates: [], reason: `0 files in ${categoryTitle}`};
+  }
+  return {candidates};
+}
+
 async function readOrDownloadAsDataUri(
   url: string,
   mime: string,
   cacheDir: string | null | undefined,
   timeoutMs: number,
-): Promise<string | null> {
+): Promise<{dataUri: string | null; reason?: string}> {
   const hash = createHash("sha1").update(url).digest("hex");
   const ext = mimeToExt(mime);
   const cacheFilePath = cacheDir ? path.join(cacheDir, `${hash}${ext}`) : null;
@@ -253,22 +369,30 @@ async function readOrDownloadAsDataUri(
     try {
       const cached = await readFile(cacheFilePath);
       if (cached.byteLength > 0 && cached.byteLength <= MAX_IMAGE_BYTES) {
-        return `data:${extToMime(cacheFilePath)};base64,${cached.toString("base64")}`;
+        return {
+          dataUri: `data:${extToMime(cacheFilePath)};base64,${cached.toString("base64")}`,
+        };
       }
     } catch {
       // Cache miss — proceed to download
     }
   }
 
-  const res = await fetchWithTimeout(url, timeoutMs);
-  if (!res.ok) return null;
+  const res = await fetchWithOneRetry(url, timeoutMs);
+  if (!res.ok) return {dataUri: null, reason: `HTTP ${res.status} on image`};
 
-  const contentType = (res.headers.get("content-type") ?? mime).split(";")[0].trim().toLowerCase();
+  const contentType = (res.headers.get("content-type") ?? mime)
+    .split(";")[0]
+    .trim()
+    .toLowerCase();
   const safeMime = ALLOWED_MIME_TYPES.has(contentType) ? contentType : mime;
 
   const arrayBuf = await res.arrayBuffer();
-  if (arrayBuf.byteLength === 0 || arrayBuf.byteLength > MAX_IMAGE_BYTES) {
-    return null;
+  if (arrayBuf.byteLength === 0) {
+    return {dataUri: null, reason: "empty image"};
+  }
+  if (arrayBuf.byteLength > MAX_IMAGE_BYTES) {
+    return {dataUri: null, reason: "image > 2.5MB"};
   }
 
   const bytes = new Uint8Array(arrayBuf);
@@ -281,13 +405,47 @@ async function readOrDownloadAsDataUri(
     }
   }
 
-  return `data:${safeMime};base64,${Buffer.from(arrayBuf).toString("base64")}`;
+  return {
+    dataUri: `data:${safeMime};base64,${Buffer.from(arrayBuf).toString("base64")}`,
+  };
+}
+
+async function tryPickUnusedCandidate(
+  candidates: CandidatePhoto[],
+  usedUrls: Set<string>,
+  cacheDir: string | null | undefined,
+  timeoutMs: number,
+): Promise<{dataUri: string | null; reason?: string}> {
+  let lastReason: string | undefined;
+  for (const candidate of candidates) {
+    if (usedUrls.has(candidate.key) || usedUrls.has(candidate.url)) {
+      continue;
+    }
+    try {
+      const dl = await readOrDownloadAsDataUri(
+        candidate.url,
+        candidate.mime,
+        cacheDir,
+        timeoutMs,
+      );
+      if (dl.dataUri) {
+        usedUrls.add(candidate.key);
+        usedUrls.add(candidate.url);
+        return {dataUri: dl.dataUri};
+      }
+      lastReason = dl.reason ?? lastReason;
+    } catch (err) {
+      lastReason = formatErrorReason(err);
+    }
+  }
+  return {dataUri: null, reason: lastReason};
 }
 
 /**
  * Fetches a unique, landscape-friendly, real Wikimedia Commons bitmap photo for a GK question.
+ * Uses multi-step search queries + MariaDB categorymembers fallback when CirrusSearch is busy.
  * Returns a Remotion-safe `data:image/...;base64,...` URI (no raw `file://` URL needed on Windows).
- * Never throws: returns `null` when offline, timed out, or no unused photo is found.
+ * Never throws: returns `{dataUri: null, reason}` on offline/API/timeout errors.
  */
 export async function fetchAutoRealPhotoForQuestion({
   question,
@@ -303,42 +461,64 @@ export async function fetchAutoRealPhotoForQuestion({
   usedUrls: Set<string>;
   cacheDir?: string | null;
   timeoutMs?: number;
-}): Promise<string | null> {
+}): Promise<AutoPhotoResult> {
+  let lastReason = "unknown error";
   try {
     const resolvedScene: SceneType = scene ?? detectSceneFromQuestion(question);
     const queries = buildSearchQueries(question, resolvedScene, answerText);
 
+    // Step 1: Try Wikimedia search queries (skip remaining if CirrusSearch reports busy)
+    let searchBusy = false;
     for (const query of queries) {
-      let candidates: Array<{key: string; url: string; mime: string}> = [];
+      if (searchBusy) break;
       try {
-        candidates = await searchWikimediaCandidates(query, resolvedScene, timeoutMs);
-      } catch {
-        continue;
-      }
-
-      for (const candidate of candidates) {
-        if (usedUrls.has(candidate.key) || usedUrls.has(candidate.url)) {
-          continue;
+        const searchRes = await searchWikimediaCandidates(query, resolvedScene, timeoutMs);
+        if (searchRes.reason) {
+          lastReason = searchRes.reason;
+          if (searchRes.reason.includes("cirrussearch-too-busy")) {
+            searchBusy = true;
+            break;
+          }
         }
-        try {
-          const dataUri = await readOrDownloadAsDataUri(
-            candidate.url,
-            candidate.mime,
+        if (searchRes.candidates.length > 0) {
+          const picked = await tryPickUnusedCandidate(
+            searchRes.candidates,
+            usedUrls,
             cacheDir,
             timeoutMs,
           );
-          if (dataUri) {
-            usedUrls.add(candidate.key);
-            usedUrls.add(candidate.url);
-            return dataUri;
-          }
-        } catch {
-          // Try next candidate
+          if (picked.dataUri) return picked;
+          if (picked.reason) lastReason = picked.reason;
         }
+      } catch (err) {
+        lastReason = formatErrorReason(err);
       }
     }
-    return null;
-  } catch {
-    return null;
+
+    // Step 2: Fast MariaDB Commons categorymembers fallback (works even when CirrusSearch is busy!)
+    const categories =
+      SCENE_COMMONS_CATEGORIES[resolvedScene] ?? SCENE_COMMONS_CATEGORIES.general;
+    for (const categoryTitle of categories) {
+      try {
+        const catRes = await fetchCategoryCandidates(categoryTitle, resolvedScene, timeoutMs);
+        if (catRes.reason) lastReason = catRes.reason;
+        if (catRes.candidates.length > 0) {
+          const picked = await tryPickUnusedCandidate(
+            catRes.candidates,
+            usedUrls,
+            cacheDir,
+            timeoutMs,
+          );
+          if (picked.dataUri) return picked;
+          if (picked.reason) lastReason = picked.reason;
+        }
+      } catch (err) {
+        lastReason = formatErrorReason(err);
+      }
+    }
+
+    return {dataUri: null, reason: lastReason};
+  } catch (err) {
+    return {dataUri: null, reason: formatErrorReason(err)};
   }
 }
