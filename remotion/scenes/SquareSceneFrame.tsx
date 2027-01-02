@@ -991,7 +991,7 @@ export const SquareSceneFrame: React.FC<SquareSceneFrameProps> = ({
   // 2) Last 3 sec timer phase: smooth interpolate zoom-in (1 -> 1.06) + subtle beat pulse
   // 3) Reveal phase: crisp spring settle + subtle glow pulse
   const urgentZoom = isLastThreeSec
-    ? interpolate(countdownSecondsLeft, [3, 0], [1, 1.06], {
+    ? interpolate(countdownSecondsLeft, [0, 3], [1.06, 1], {
         extrapolateLeft: "clamp",
         extrapolateRight: "clamp",
       }) +
