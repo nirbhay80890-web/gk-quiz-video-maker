@@ -985,6 +985,10 @@ const QuestionScene: React.FC<{
   brandName: string;
   brandLogoSrc: string;
   isPreview: boolean;
+  enableVfx?: boolean;
+  showTopicLabels?: boolean;
+  enableAntiRepeat?: boolean;
+  enableOverlayProps?: boolean;
 }> = ({
   template,
   question,
@@ -997,6 +1001,10 @@ const QuestionScene: React.FC<{
   brandName,
   brandLogoSrc,
   isPreview,
+  enableVfx = true,
+  showTopicLabels = true,
+  enableAntiRepeat = true,
+  enableOverlayProps = true,
 }) => {
   const frame = useCurrentFrame();
   const {fps, width, height} = useVideoConfig();
@@ -1321,10 +1329,15 @@ const QuestionScene: React.FC<{
                 image={question.image}
                 question={question.question}
                 questionIndex={Math.max(0, question.index - 1)}
+                durationInFrames={question.totalDurationFrames}
                 isInCountdown={isInCountdown}
                 countdownSecondsLeft={countdownSecondsLeft}
                 isRevealed={isRevealed}
                 revealSpring={revealSpring}
+                enableVfx={enableVfx}
+                showTopicLabels={showTopicLabels}
+                enableAntiRepeat={enableAntiRepeat}
+                enableOverlayProps={enableOverlayProps}
               />
 
               {/* Last 3s inner red glow */}
@@ -1826,6 +1839,10 @@ export const QuizVideo: React.FC<QuizVideoProps> = ({
   tickSoundFile,
   dingSoundFile,
   isPreview = false,
+  enableVfx = true,
+  showTopicLabels = true,
+  enableAntiRepeat = true,
+  enableOverlayProps = true,
 }) => {
   const [fontsReady, setFontsReady] = useState(isPreview);
   const template = useMemo(() => getQuizTemplate(templateId), [templateId]);
@@ -1957,6 +1974,10 @@ export const QuizVideo: React.FC<QuizVideoProps> = ({
               brandName={brandName}
               brandLogoSrc={brandLogoSrc}
               isPreview={isPreview}
+              enableVfx={enableVfx}
+              showTopicLabels={showTopicLabels}
+              enableAntiRepeat={enableAntiRepeat}
+              enableOverlayProps={enableOverlayProps}
             />
           </Sequence>
         );

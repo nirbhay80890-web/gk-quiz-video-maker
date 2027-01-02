@@ -38,6 +38,11 @@ export type RenderRequest = {
   countdownSeconds?: CountdownSeconds;
   showExplanation?: boolean;
   autoRealPhotos?: boolean;
+  visualMode?: "cartoon" | "photo" | "auto";
+  enableVfx?: boolean;
+  showTopicLabels?: boolean;
+  enableAntiRepeat?: boolean;
+  enableOverlayProps?: boolean;
   unsplashAccessKey?: string;
   voiceId?: VoiceId;
   customIntroAudioPath?: string | null;

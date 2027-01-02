@@ -131,6 +131,11 @@ export const renderVideo = async ({
   countdownSeconds = DEFAULT_COUNTDOWN_SECONDS,
   showExplanation = false,
   autoRealPhotos = true,
+  visualMode = "auto",
+  enableVfx = true,
+  showTopicLabels = true,
+  enableAntiRepeat = true,
+  enableOverlayProps = true,
   unsplashAccessKey,
   imageCacheDir = null,
   voiceId = DEFAULT_VOICE_ID,
@@ -162,6 +167,11 @@ export const renderVideo = async ({
   countdownSeconds?: CountdownSeconds;
   showExplanation?: boolean;
   autoRealPhotos?: boolean;
+  visualMode?: "cartoon" | "photo" | "auto";
+  enableVfx?: boolean;
+  showTopicLabels?: boolean;
+  enableAntiRepeat?: boolean;
+  enableOverlayProps?: boolean;
   unsplashAccessKey?: string;
   imageCacheDir?: string | null;
   voiceId?: VoiceId;
@@ -222,6 +232,11 @@ export const renderVideo = async ({
       countdownSeconds,
       showExplanation,
       autoRealPhotos,
+      visualMode,
+      enableVfx,
+      showTopicLabels,
+      enableAntiRepeat,
+      enableOverlayProps,
       unsplashAccessKey,
       imageCacheDir,
       voice: voiceId,

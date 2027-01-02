@@ -164,6 +164,8 @@ export type PreparedQuestion = {
   holdAfterAnswerFrames: number;
 };
 
+export type VisualMode = "cartoon" | "photo" | "auto";
+
 export type QuizVideoProps = {
   fps: number;
   width: number;
@@ -172,6 +174,11 @@ export type QuizVideoProps = {
   readOptions: boolean;
   speakQuestionNumber?: boolean;
   showExplanation?: boolean;
+  visualMode?: VisualMode;
+  enableVfx?: boolean;
+  showTopicLabels?: boolean;
+  enableAntiRepeat?: boolean;
+  enableOverlayProps?: boolean;
   bgMusicEnabled?: boolean;
   bgMusicFile?: string;
   bgMusicIsExternalUrl?: boolean;

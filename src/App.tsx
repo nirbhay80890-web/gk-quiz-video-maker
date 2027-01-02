@@ -101,6 +101,7 @@ const VOICE_PRESETS_VERSION_KEY = "gkquiz.voicePresetsVersion";
 const TEMPLATE_STORAGE_KEY = "gkquiz.templateId";
 const DRAFT_STORAGE_KEY = "gkquiz.draft.v1";
 const UNSPLASH_KEY_STORAGE_KEY = "gkquiz.unsplash.key.v1";
+const VISUAL_PREFS_STORAGE_KEY = "gkquiz.visualPrefs.v1";
 
 type SavedDraft = {
   csvText: string;
@@ -208,7 +209,82 @@ export const App: React.FC = () => {
   const [topicImageSrc, setTopicImageSrc] = useState<string | null>(null);
   const [topicImageName, setTopicImageName] = useState<string | null>(null);
   const [showExplanation, setShowExplanation] = useState(false);
-  const [autoRealPhotos, setAutoRealPhotos] = useState(true);
+  const [visualMode, setVisualMode] = useState<"cartoon" | "photo" | "auto">(() => {
+    try {
+      const raw = JSON.parse(localStorage.getItem(VISUAL_PREFS_STORAGE_KEY) ?? "{}") as {
+        visualMode?: string;
+      };
+      if (raw.visualMode === "cartoon" || raw.visualMode === "photo" || raw.visualMode === "auto") {
+        return raw.visualMode;
+      }
+    } catch {
+      // ignore
+    }
+    return "auto";
+  });
+  const [enableVfx, setEnableVfx] = useState<boolean>(() => {
+    try {
+      const raw = JSON.parse(localStorage.getItem(VISUAL_PREFS_STORAGE_KEY) ?? "{}") as {
+        enableVfx?: boolean;
+      };
+      return typeof raw.enableVfx === "boolean" ? raw.enableVfx : true;
+    } catch {
+      return true;
+    }
+  });
+  const [showTopicLabels, setShowTopicLabels] = useState<boolean>(() => {
+    try {
+      const raw = JSON.parse(localStorage.getItem(VISUAL_PREFS_STORAGE_KEY) ?? "{}") as {
+        showTopicLabels?: boolean;
+      };
+      return typeof raw.showTopicLabels === "boolean" ? raw.showTopicLabels : true;
+    } catch {
+      return true;
+    }
+  });
+  const [enableAntiRepeat, setEnableAntiRepeat] = useState<boolean>(() => {
+    try {
+      const raw = JSON.parse(localStorage.getItem(VISUAL_PREFS_STORAGE_KEY) ?? "{}") as {
+        enableAntiRepeat?: boolean;
+      };
+      return typeof raw.enableAntiRepeat === "boolean" ? raw.enableAntiRepeat : true;
+    } catch {
+      return true;
+    }
+  });
+  const [enableOverlayProps, setEnableOverlayProps] = useState<boolean>(() => {
+    try {
+      const raw = JSON.parse(localStorage.getItem(VISUAL_PREFS_STORAGE_KEY) ?? "{}") as {
+        enableOverlayProps?: boolean;
+      };
+      return typeof raw.enableOverlayProps === "boolean" ? raw.enableOverlayProps : true;
+    } catch {
+      return true;
+    }
+  });
+  const autoRealPhotos = visualMode !== "cartoon";
+  const setAutoRealPhotos = (updater: (prev: boolean) => boolean) => {
+    setVisualMode((prevMode) => {
+      const next = updater(prevMode !== "cartoon");
+      return next ? (prevMode === "photo" ? "photo" : "auto") : "cartoon";
+    });
+  };
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        VISUAL_PREFS_STORAGE_KEY,
+        JSON.stringify({
+          visualMode,
+          enableVfx,
+          showTopicLabels,
+          enableAntiRepeat,
+          enableOverlayProps,
+        }),
+      );
+    } catch {
+      // ignore storage errors
+    }
+  }, [visualMode, enableVfx, showTopicLabels, enableAntiRepeat, enableOverlayProps]);
   const [unsplashAccessKey, setUnsplashAccessKey] = useState<string>(() => {
     try {
       return localStorage.getItem(UNSPLASH_KEY_STORAGE_KEY) ?? "";
@@ -371,22 +447,29 @@ export const App: React.FC = () => {
       ? resolveBatchText(outroText, batchOutroLines, firstBatch).text
       : applyBatchPlaceholders(outroText, firstBatch);
 
-    return buildPreviewVideoProps({
-      aspectRatio,
-      templateId,
-      titleText: previewTitle,
-      brandName,
-      brandLogoSrc,
-      introText: previewIntro,
-      outroText: previewOutro,
-      questions: safeQuestions,
-      readOptions,
-      speakQuestionNumber,
-      countdownSeconds,
-      showExplanation,
-      bgMusicEnabled,
-      voicePresets,
-    });
+    return {
+      ...buildPreviewVideoProps({
+        aspectRatio,
+        templateId,
+        titleText: previewTitle,
+        brandName,
+        brandLogoSrc,
+        introText: previewIntro,
+        outroText: previewOutro,
+        questions: safeQuestions,
+        readOptions,
+        speakQuestionNumber,
+        countdownSeconds,
+        showExplanation,
+        bgMusicEnabled,
+        voicePresets,
+      }),
+      visualMode,
+      enableVfx,
+      showTopicLabels,
+      enableAntiRepeat,
+      enableOverlayProps,
+    };
   }, [
     aspectRatio,
     templateId,
@@ -407,6 +490,11 @@ export const App: React.FC = () => {
     showExplanation,
     bgMusicEnabled,
     voicePresets,
+    visualMode,
+    enableVfx,
+    showTopicLabels,
+    enableAntiRepeat,
+    enableOverlayProps,
   ]);
 
   const estDurationSec = Math.round(previewProps.totalDurationFrames / previewProps.fps);
@@ -758,6 +846,11 @@ export const App: React.FC = () => {
             countdownSeconds,
             showExplanation,
             autoRealPhotos,
+            visualMode,
+            enableVfx,
+            showTopicLabels,
+            enableAntiRepeat,
+            enableOverlayProps,
             unsplashAccessKey: unsplashAccessKey.trim() || undefined,
             voiceId,
             customIntroAudioPath,
@@ -885,6 +978,11 @@ export const App: React.FC = () => {
         countdownSeconds,
         showExplanation,
         autoRealPhotos,
+        visualMode,
+        enableVfx,
+        showTopicLabels,
+        enableAntiRepeat,
+        enableOverlayProps,
         unsplashAccessKey: unsplashAccessKey.trim() || undefined,
         voiceId,
         customIntroAudioPath,
@@ -2020,12 +2118,12 @@ export const App: React.FC = () => {
             )}
           </section>
 
-          {/* Step 2 — Quick Settings Glass Pill Bar */}
-          <section className="glass-card px-4 py-3 flex flex-col gap-2.5">
+          {/* Step 2 — Quick Settings: Visual Mode & Effect Switches */}
+          <section className="glass-card px-4 py-3.5 flex flex-col gap-3">
             <div className="flex flex-wrap items-center justify-between gap-2.5">
               <div className="flex items-center gap-2 text-xs font-bold text-emerald-300">
                 <span className="glass-step-badge">2</span>
-                <span>Step 2 — Quick Settings</span>
+                <span>Step 2 — Visual Mode &amp; Quick Settings</span>
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <div className="flex items-center rounded-xl glass-pill p-0.5">
@@ -2044,31 +2142,40 @@ export const App: React.FC = () => {
                     </button>
                   ))}
                 </div>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={autoRealPhotos}
-                  onClick={() => setAutoRealPhotos((v) => !v)}
-                  className={`rounded-xl border px-3 py-1.5 text-[11px] font-bold cursor-pointer flex items-center gap-2 transition-colors ${
-                    autoRealPhotos
-                      ? "bg-emerald-500/18 border-emerald-400/40 text-emerald-200"
-                      : "glass-pill text-slate-300"
-                  }`}
-                >
-                  <span
-                    className={`w-2 h-2 rounded-full ${
-                      autoRealPhotos ? "bg-emerald-400" : "bg-slate-500"
-                    }`}
-                  />
-                  <span>Auto Real Photos: {autoRealPhotos ? "ON" : "OFF"}</span>
-                </button>
-                <span className="glass-pill px-3 py-1.5 text-[11px] font-bold text-slate-200">
+                <span className="glass-pill px-3 py-1 text-[11px] font-bold text-slate-200">
                   {isMultiBatch ? `Batch (${batches.length} Videos)` : "Single Video"}
                 </span>
               </div>
             </div>
 
-            {autoRealPhotos ? (
+            {/* 3-option Visual Mode Selector */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              {([
+                {id: "cartoon", label: "2D Cartoon Animation", sub: "Offline 22 rich SVG scenes"},
+                {id: "photo", label: "Online Real Photos", sub: "Unsplash / Wikimedia JPEG"},
+                {id: "auto", label: "Auto (Photo + 2D)", sub: "Photo try, 2D fallback"},
+              ] as const).map((mode) => {
+                const active = visualMode === mode.id;
+                return (
+                  <button
+                    key={mode.id}
+                    type="button"
+                    onClick={() => setVisualMode(mode.id)}
+                    className={`rounded-xl border px-3 py-2 text-left cursor-pointer transition-colors ${
+                      active
+                        ? "bg-emerald-500/20 border-emerald-400/50 text-emerald-100 shadow-sm"
+                        : "glass-pill text-slate-300 hover:text-white hover:border-white/20"
+                    }`}
+                  >
+                    <div className="text-xs font-extrabold">{mode.label}</div>
+                    <div className="text-[10px] opacity-80 mt-0.5">{mode.sub}</div>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Optional Unsplash Access Key (shown in photo & auto modes) */}
+            {visualMode === "photo" || visualMode === "auto" ? (
               <div className="flex flex-wrap items-center gap-2.5 rounded-xl bg-black/20 border border-white/10 px-3 py-2">
                 <label className="text-[11px] font-bold text-slate-200 shrink-0">
                   Unsplash Access Key (optional — clean HD photos)
@@ -2096,6 +2203,56 @@ export const App: React.FC = () => {
                 )}
               </div>
             ) : null}
+
+            {/* 4 Effect Toggle Switches (2x2 compact Glass grid, auto-saved to localStorage) */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {[
+                {
+                  label: "Moving VFX (Waves / Mist / Stars)",
+                  checked: enableVfx,
+                  toggle: () => setEnableVfx((v) => !v),
+                },
+                {
+                  label: "Topic Chip & Signboard (📍 भारत / बिहार)",
+                  checked: showTopicLabels,
+                  toggle: () => setShowTopicLabels((v) => !v),
+                },
+                {
+                  label: "Anti-Repeat (Mood / Camera / Landmark)",
+                  checked: enableAntiRepeat,
+                  toggle: () => setEnableAntiRepeat((v) => !v),
+                },
+                {
+                  label: "Question Overlay Props (Arrow / Pin / Timeline / Medal)",
+                  checked: enableOverlayProps,
+                  toggle: () => setEnableOverlayProps((v) => !v),
+                },
+              ].map((sw) => (
+                <div
+                  key={sw.label}
+                  className="flex items-center justify-between gap-2 glass-pill px-3 py-2"
+                >
+                  <span className="text-[11px] font-bold text-slate-200 leading-tight">
+                    {sw.label}
+                  </span>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={sw.checked}
+                    onClick={sw.toggle}
+                    className={`relative shrink-0 w-10 h-5 rounded-full cursor-pointer transition-colors ${
+                      sw.checked ? "bg-emerald-500" : "bg-slate-700"
+                    }`}
+                  >
+                    <span
+                      className={`block w-3.5 h-3.5 rounded-full bg-white absolute top-[3px] transition-all ${
+                        sw.checked ? "left-[22px]" : "left-[3px]"
+                      }`}
+                    />
+                  </button>
+                </div>
+              ))}
+            </div>
           </section>
 
           {/* Step 3 — Generate / Export Bar */}

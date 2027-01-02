@@ -1405,6 +1405,10 @@ export type SquareSceneFrameProps = {
   countdownSecondsLeft?: number;
   isRevealed?: boolean;
   revealSpring?: number;
+  enableVfx?: boolean;
+  showTopicLabels?: boolean;
+  enableAntiRepeat?: boolean;
+  enableOverlayProps?: boolean;
 };
 
 export const SquareSceneFrame: React.FC<SquareSceneFrameProps> = ({
@@ -1418,13 +1422,17 @@ export const SquareSceneFrame: React.FC<SquareSceneFrameProps> = ({
   countdownSecondsLeft = 10,
   isRevealed = false,
   revealSpring,
+  enableVfx = true,
+  showTopicLabels = true,
+  enableAntiRepeat = true,
+  enableOverlayProps = true,
 }) => {
   const frame = useCurrentFrame();
   const {fps} = useVideoConfig();
   const safeFps = Math.max(2, Math.round(fps));
   const t = frame / safeFps;
   const safeIndex = Math.abs(Math.trunc(Number.isFinite(questionIndex) ? questionIndex : 0));
-  const variant = safeIndex % 4;
+  const variant = enableAntiRepeat ? safeIndex % 4 : 1; // neutral day mood when anti-repeat OFF
   const mood = MOOD_PRESETS[variant];
 
   // Priority order:
@@ -1437,14 +1445,14 @@ export const SquareSceneFrame: React.FC<SquareSceneFrameProps> = ({
     ? rawTrimmedImage
     : normalizeGkImagePath(image);
   const keywordImage =
-    !explicitImage && !scene ? resolveGkImageFromQuestion(question, safeIndex) : undefined;
+    !explicitImage && !scene ? resolveGkImageFromQuestion(question, enableAntiRepeat ? safeIndex : 0) : undefined;
   const activeImageSrc = explicitImage ?? keywordImage;
 
   const detectedScene: SceneType = question ? detectSceneFromQuestion(question) : "general";
   const resolvedScene: SceneType = scene ?? detectedScene;
 
   // Safe horizontal flip ONLY on pure non-text SVG background layer (never photos, chip, timer, or text)
-  const flipSvgBg = !activeImageSrc && safeIndex % 2 === 1;
+  const flipSvgBg = enableAntiRepeat && !activeImageSrc && safeIndex % 2 === 1;
 
   const activeProp =
     overlayProp !== undefined
@@ -1461,10 +1469,16 @@ export const SquareSceneFrame: React.FC<SquareSceneFrameProps> = ({
     1,
     durationInFrames ? Math.round(durationInFrames) : Math.round(safeFps * 9),
   );
-  let camScale = 1.08;
+  let camScale = 1.04;
   let camPanX = 0; // px
   let camPanY = 0; // px
-  if (variant === 0) {
+  if (!enableAntiRepeat) {
+    // Anti-repeat OFF: calm subtle zoom-in only
+    camScale = interpolate(frame, [0, motionDurationFrames], [1.02, 1.06], {
+      extrapolateLeft: "clamp",
+      extrapolateRight: "clamp",
+    });
+  } else if (variant === 0) {
     // 0: smooth zoom-in (1.0 -> 1.22) + subtle vertical drift
     camScale = interpolate(frame, [0, motionDurationFrames], [1.0, 1.22], {
       extrapolateLeft: "clamp",
@@ -1546,13 +1560,60 @@ export const SquareSceneFrame: React.FC<SquareSceneFrameProps> = ({
       })
     : 1;
 
-  const sceneScale = camScale * (isRevealed ? revealScaleMult : urgentZoomMult) * tickBeatScale;
+  // Focus-Pull Entry: smooth scale (1.06 -> 1) and blur (8px -> 0px) during first 0.35s
+  const focusFrames = Math.max(1, Math.round(safeFps * 0.35));
+  const focusScale = interpolate(frame, [0, focusFrames], [1.06, 1], {
+    extrapolateLeft: "clamp",
+    extrapolateRight: "clamp",
+  });
+  const focusBlurPx = interpolate(frame, [0, focusFrames], [8, 0], {
+    extrapolateLeft: "clamp",
+    extrapolateRight: "clamp",
+  });
+  const focusFilter =
+    frame < focusFrames && focusBlurPx > 0.05 ? `blur(${focusBlurPx.toFixed(2)}px)` : undefined;
+
+  // Question Progress Bar (top edge 0% -> 100%)
+  const topProgressPct = interpolate(frame, [0, motionDurationFrames], [0, 100], {
+    extrapolateLeft: "clamp",
+    extrapolateRight: "clamp",
+  });
+
+  // Circular Countdown Ring (top-right, smooth per-second sweep)
+  const countdownRingRadius = 38;
+  const countdownRingCircumference = 2 * Math.PI * countdownRingRadius;
+  const countdownRingOffset = isInCountdown
+    ? interpolate(tickFrame, [0, safeFps], [0, countdownRingCircumference], {
+        extrapolateLeft: "clamp",
+        extrapolateRight: "clamp",
+      })
+    : 0;
+
+  const sceneScale =
+    camScale * focusScale * (isRevealed ? revealScaleMult : urgentZoomMult) * tickBeatScale;
   const revealGlowOpacity = isRevealed
     ? interpolate(revealVal, [0, 1], [0, 0.55], {
         extrapolateLeft: "clamp",
         extrapolateRight: "clamp",
       }) +
       Math.sin(t * 4.2) * 0.08
+    : 0;
+
+  // Animated checkmark stroke-draw & 1-shot diagonal shine swipe for reveal strip
+  const checkDashLen = 48;
+  const checkDashOffset = interpolate(revealVal, [0, 1], [checkDashLen, 0], {
+    extrapolateLeft: "clamp",
+    extrapolateRight: "clamp",
+  });
+  const shineX = interpolate(revealVal, [0, 1], [-120, 160], {
+    extrapolateLeft: "clamp",
+    extrapolateRight: "clamp",
+  });
+  const shineOpacity = isRevealed
+    ? interpolate(revealVal, [0, 0.25, 0.8, 1], [0, 0.42, 0.28, 0], {
+        extrapolateLeft: "clamp",
+        extrapolateRight: "clamp",
+      })
     : 0;
 
   // One-shot expanding center-to-edge reveal glow ring
@@ -1654,11 +1715,12 @@ export const SquareSceneFrame: React.FC<SquareSceneFrameProps> = ({
 
   return (
     <AbsoluteFill style={{overflow: "hidden"}}>
-      {/* Animated scene background with 4-preset camera motion + 3-phase scale + tick beat + parallax + safe SVG-only flip */}
+      {/* Animated scene background with focus-pull entry + 4-preset camera motion + 3-phase scale + tick beat + parallax + safe SVG-only flip */}
       <AbsoluteFill
         style={{
           transform: `translate3d(${bgParallaxX + microShakeX + camPanX}px, ${bgParallaxY + camPanY}px, 0) scale(${sceneScale}) scaleX(${flipSvgBg ? -1 : 1})`,
           transformOrigin: "center center",
+          filter: focusFilter,
         }}
       >
         {sceneElement}
@@ -1675,23 +1737,25 @@ export const SquareSceneFrame: React.FC<SquareSceneFrameProps> = ({
       />
 
       {/* Topic-aware moving pure-SVG VFX overlay (above photo/SVG, below UI/chip/timer/answer) */}
-      <VfxOverlayLayer
-        scene={resolvedScene}
-        width={600}
-        height={600}
-        frame={frame}
-        fps={safeFps}
-        isLastThreeSeconds={isLastThreeSec}
-        isRevealed={isRevealed}
-        questionIndex={safeIndex}
-        revealProgress={revealVal}
-      />
+      {enableVfx ? (
+        <VfxOverlayLayer
+          scene={resolvedScene}
+          width={600}
+          height={600}
+          frame={frame}
+          fps={safeFps}
+          isLastThreeSeconds={isLastThreeSec}
+          isRevealed={isRevealed}
+          questionIndex={enableAntiRepeat ? safeIndex : 0}
+          revealProgress={revealVal}
+        />
+      ) : null}
 
       {/* Ambient drifting dust/spark particles (seeded per questionIndex) */}
-      <AmbientParticlesLayer isUrgent={isLastThreeSec} seed={safeIndex} />
+      <AmbientParticlesLayer isUrgent={isLastThreeSec} seed={enableAntiRepeat ? safeIndex : 0} />
 
       {/* Question-type pure-SVG overlay prop (never flipped) with slightly more responsive foreground parallax */}
-      {activeProp ? (
+      {enableOverlayProps && activeProp ? (
         <AbsoluteFill
           style={{
             transform: `translate3d(${fgParallaxX + microShakeX * 0.5}px, ${fgParallaxY}px, 0)`,
@@ -1713,19 +1777,81 @@ export const SquareSceneFrame: React.FC<SquareSceneFrameProps> = ({
         }}
       />
 
-      {/* Countdown tick border glow + last-3s rhythmic red-edge vignette pulse */}
-      {isInCountdown ? (
-        <AbsoluteFill
+      {/* Top Question Progress Bar (4px smooth animated bar; coral-red glow in last 3s) */}
+      <div
+        style={{
+          position: "absolute",
+          top: 0,
+          left: 0,
+          right: 0,
+          height: 5,
+          backgroundColor: "rgba(15, 23, 42, 0.42)",
+          pointerEvents: "none",
+        }}
+      >
+        <div
           style={{
-            pointerEvents: "none",
+            height: "100%",
+            width: `${topProgressPct}%`,
+            borderRadius: "0 4px 4px 0",
+            backgroundColor: isLastThreeSec ? "#fb7185" : chipAccent,
             boxShadow: isLastThreeSec
-              ? `inset 0 0 68px rgba(239, 68, 68, ${tickGlowOpacity}), inset 0 0 0 3px rgba(248, 113, 113, ${Math.min(0.85, tickGlowOpacity + 0.15)})`
-              : `inset 0 0 32px rgba(${mood.glowRgb}, ${tickGlowOpacity})`,
+              ? "0 0 12px rgba(251, 113, 133, 0.9)"
+              : `0 0 8px rgba(${mood.glowRgb}, 0.65)`,
           }}
         />
+      </div>
+
+      {/* Countdown tick border glow + last-3s rhythmic red-edge vignette pulse + circular ring */}
+      {isInCountdown ? (
+        <>
+          <AbsoluteFill
+            style={{
+              pointerEvents: "none",
+              boxShadow: isLastThreeSec
+                ? `inset 0 0 68px rgba(239, 68, 68, ${tickGlowOpacity}), inset 0 0 0 3px rgba(248, 113, 113, ${Math.min(0.85, tickGlowOpacity + 0.15)})`
+                : `inset 0 0 32px rgba(${mood.glowRgb}, ${tickGlowOpacity})`,
+            }}
+          />
+          <svg
+            width="92"
+            height="92"
+            viewBox="0 0 92 92"
+            style={{
+              position: "absolute",
+              top: 10,
+              right: 10,
+              pointerEvents: "none",
+              transform: "rotate(-90deg)",
+              filter: isLastThreeSec
+                ? `drop-shadow(0 0 10px rgba(248, 113, 113, ${Math.min(0.95, tickGlowOpacity + 0.25)}))`
+                : `drop-shadow(0 0 6px rgba(${mood.glowRgb}, 0.55))`,
+            }}
+          >
+            <circle
+              cx="46"
+              cy="46"
+              r={countdownRingRadius}
+              fill="rgba(15, 23, 42, 0.35)"
+              stroke="rgba(255, 255, 255, 0.18)"
+              strokeWidth="5"
+            />
+            <circle
+              cx="46"
+              cy="46"
+              r={countdownRingRadius}
+              fill="none"
+              stroke={isLastThreeSec ? "#fb7185" : chipAccent}
+              strokeWidth="5"
+              strokeLinecap="round"
+              strokeDasharray={countdownRingCircumference}
+              strokeDashoffset={countdownRingOffset}
+            />
+          </svg>
+        </>
       ) : null}
 
-      {/* Reveal-phase expanding center-to-edge glow ring + cycled accent edge pulse + slide-up bottom strip */}
+      {/* Reveal-phase expanding glow ring + animated checkmark stroke-draw + diagonal shine swipe */}
       {isRevealed ? (
         <>
           <svg
@@ -1758,6 +1884,7 @@ export const SquareSceneFrame: React.FC<SquareSceneFrameProps> = ({
               right: 0,
               bottom: 0,
               height: "44%",
+              overflow: "hidden",
               background:
                 "linear-gradient(to top, rgba(15, 23, 42, 0.72), rgba(15, 23, 42, 0))",
               opacity: interpolate(revealVal, [0, 1], [0, 1], {
@@ -1767,69 +1894,115 @@ export const SquareSceneFrame: React.FC<SquareSceneFrameProps> = ({
               transform: `translateY(${revealStripSlideY}px)`,
               pointerEvents: "none",
             }}
-          />
+          >
+            {/* 1-shot diagonal white translucent shine swipe */}
+            {shineOpacity > 0.01 ? (
+              <div
+                style={{
+                  position: "absolute",
+                  top: "-25%",
+                  bottom: "-25%",
+                  left: `${shineX}%`,
+                  width: "32%",
+                  background:
+                    "linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0.65) 50%, rgba(255,255,255,0) 100%)",
+                  transform: "rotate(18deg)",
+                  opacity: shineOpacity,
+                }}
+              />
+            ) : null}
+
+            {/* Animated SVG checkmark stroke-draw */}
+            <svg
+              width="36"
+              height="36"
+              viewBox="0 0 40 40"
+              style={{
+                position: "absolute",
+                top: 16,
+                right: 18,
+                filter: `drop-shadow(0 0 6px rgba(${mood.glowRgb}, 0.7))`,
+              }}
+            >
+              <circle cx="20" cy="20" r="17" fill="rgba(15, 23, 42, 0.78)" stroke={chipAccent} strokeWidth="2.5" />
+              <path
+                d="M 11 21 L 17.5 27.5 L 29.5 13.5"
+                fill="none"
+                stroke="#ffffff"
+                strokeWidth="4"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeDasharray={checkDashLen}
+                strokeDashoffset={checkDashOffset}
+              />
+            </svg>
+          </div>
         </>
       ) : null}
 
-      {/* Dynamic top-left topic chip (never flipped, stays well clear of top-right timer) */}
-      <div
-        style={{
-          position: "absolute",
-          top: 14,
-          left: 14,
-          maxWidth: "60%",
-          display: "inline-flex",
-          alignItems: "center",
-          gap: 8,
-          padding: "7px 14px",
-          borderRadius: 999,
-          backgroundColor: "rgba(15, 23, 42, 0.76)",
-          border: `2px solid ${chipAccent}`,
-          color: "#f8fafc",
-          fontSize: 22,
-          fontWeight: 700,
-          lineHeight: 1.1,
-          letterSpacing: 0.2,
-          boxShadow: "0 4px 12px rgba(0, 0, 0, 0.32)",
-          pointerEvents: "none",
-        }}
-      >
-        <svg width="12" height="12" viewBox="0 0 12 12" style={{flexShrink: 0}}>
-          <circle cx="6" cy="6" r="5" fill={chipAccent} />
-        </svg>
-        <span style={{whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis"}}>
-          {meta.label}
-        </span>
-      </div>
+      {/* Dynamic top-left topic chip & spoiler-free signboard (never flipped) */}
+      {showTopicLabels ? (
+        <>
+          <div
+            style={{
+              position: "absolute",
+              top: 14,
+              left: 14,
+              maxWidth: "60%",
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 8,
+              padding: "7px 14px",
+              borderRadius: 999,
+              backgroundColor: "rgba(15, 23, 42, 0.76)",
+              border: `2px solid ${chipAccent}`,
+              color: "#f8fafc",
+              fontSize: 22,
+              fontWeight: 700,
+              lineHeight: 1.1,
+              letterSpacing: 0.2,
+              boxShadow: "0 4px 12px rgba(0, 0, 0, 0.32)",
+              pointerEvents: "none",
+            }}
+          >
+            <svg width="12" height="12" viewBox="0 0 12 12" style={{flexShrink: 0}}>
+              <circle cx="6" cy="6" r="5" fill={chipAccent} />
+            </svg>
+            <span style={{whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis"}}>
+              {meta.label}
+            </span>
+          </div>
 
-      {/* Spoiler-free 2D context signboard (never horizontally flipped, clear of timer & answer) */}
-      {contextLabel && contextLabel !== meta.label ? (
-        <div
-          style={{
-            position: "absolute",
-            top: 62,
-            left: 14,
-            maxWidth: "56%",
-            display: "inline-flex",
-            alignItems: "center",
-            gap: 6,
-            padding: "5px 12px",
-            borderRadius: 10,
-            backgroundColor: "rgba(120, 53, 15, 0.86)",
-            border: "2px solid #fde68a",
-            color: "#fffbeb",
-            fontSize: 18,
-            fontWeight: 700,
-            lineHeight: 1.1,
-            boxShadow: "0 4px 10px rgba(0, 0, 0, 0.28)",
-            pointerEvents: "none",
-          }}
-        >
-          <span aria-hidden="true" style={{fontSize: 14}}>📍</span>
-          <span style={{whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis"}}>
-            {contextLabel}
-          </span>
-        </div>
+          {/* Spoiler-free 2D context signboard (never horizontally flipped, clear of timer & answer) */}
+          {contextLabel && contextLabel !== meta.label ? (
+            <div
+              style={{
+                position: "absolute",
+                top: 62,
+                left: 14,
+                maxWidth: "56%",
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 6,
+                padding: "5px 12px",
+                borderRadius: 10,
+                backgroundColor: "rgba(120, 53, 15, 0.86)",
+                border: "2px solid #fde68a",
+                color: "#fffbeb",
+                fontSize: 18,
+                fontWeight: 700,
+                lineHeight: 1.1,
+                boxShadow: "0 4px 10px rgba(0, 0, 0, 0.28)",
+                pointerEvents: "none",
+              }}
+            >
+              <span aria-hidden="true" style={{fontSize: 14}}>📍</span>
+              <span style={{whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis"}}>
+                {contextLabel}
+              </span>
+            </div>
+          ) : null}
+        </>
       ) : null}
     </AbsoluteFill>
   );

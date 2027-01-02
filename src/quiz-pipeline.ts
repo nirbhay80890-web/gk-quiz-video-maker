@@ -160,6 +160,11 @@ export async function prepareQuizVideoJob({
   countdownSeconds = DEFAULT_COUNTDOWN_SECONDS,
   showExplanation = false,
   autoRealPhotos = true,
+  visualMode = "auto",
+  enableVfx = true,
+  showTopicLabels = true,
+  enableAntiRepeat = true,
+  enableOverlayProps = true,
   unsplashAccessKey,
   imageCacheDir = null,
   customIntroAudioPath = null,
@@ -190,6 +195,11 @@ export async function prepareQuizVideoJob({
   countdownSeconds?: CountdownSeconds;
   showExplanation?: boolean;
   autoRealPhotos?: boolean;
+  visualMode?: "cartoon" | "photo" | "auto";
+  enableVfx?: boolean;
+  showTopicLabels?: boolean;
+  enableAntiRepeat?: boolean;
+  enableOverlayProps?: boolean;
   unsplashAccessKey?: string;
   imageCacheDir?: string | null;
   customIntroAudioPath?: string | null;
@@ -516,7 +526,8 @@ export async function prepareQuizVideoJob({
       // 2) autoRealPhotos ON -> fetch unique Wikimedia Commons real photo (data URI)
       // 3) Offline / API failure / OFF -> undefined (SquareSceneFrame uses 22-topic SVG / "general")
       let resolvedImage = q.image;
-      if (aspectRatio === "9:16" && !resolvedImage && autoRealPhotos) {
+      const shouldFetchOnlinePhotos = visualMode !== "cartoon" && autoRealPhotos;
+      if (aspectRatio === "9:16" && !resolvedImage && shouldFetchOnlinePhotos) {
         onStatus?.(`सवाल ${index}/${questions.length} के लिए real photo ढूँढी जा रही है...`);
         const fetched = await fetchAutoRealPhotoForQuestion({
           question: q.question,
@@ -628,6 +639,11 @@ export async function prepareQuizVideoJob({
       readOptions,
       speakQuestionNumber,
       showExplanation,
+      visualMode,
+      enableVfx,
+      showTopicLabels,
+      enableAntiRepeat,
+      enableOverlayProps,
       bgMusicEnabled,
       bgMusicFile: resolvedBgMusicFile,
       bgMusicIsExternalUrl,
